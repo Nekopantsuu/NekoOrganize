@@ -1,0 +1,30 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "NekoOrganize.Core", "src\NekoOrganize.Core\NekoOrganize.Core.csproj", "{C6B95958-BE33-4FBF-9149-7889F97FA015}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "NekoOrganize.App", "src\NekoOrganize.App\NekoOrganize.App.csproj", "{5351BBFE-084C-4B36-BC5B-9268A8A5A6FD}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "NekoOrganize.Core.Tests", "tests\NekoOrganize.Core.Tests\NekoOrganize.Core.Tests.csproj", "{1A96E47C-0244-4D7B-AFAA-3817C201E005}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C6B95958-BE33-4FBF-9149-7889F97FA015}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C6B95958-BE33-4FBF-9149-7889F97FA015}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C6B95958-BE33-4FBF-9149-7889F97FA015}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C6B95958-BE33-4FBF-9149-7889F97FA015}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5351BBFE-084C-4B36-BC5B-9268A8A5A6FD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5351BBFE-084C-4B36-BC5B-9268A8A5A6FD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5351BBFE-084C-4B36-BC5B-9268A8A5A6FD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5351BBFE-084C-4B36-BC5B-9268A8A5A6FD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1A96E47C-0244-4D7B-AFAA-3817C201E005}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1A96E47C-0244-4D7B-AFAA-3817C201E005}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1A96E47C-0244-4D7B-AFAA-3817C201E005}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1A96E47C-0244-4D7B-AFAA-3817C201E005}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

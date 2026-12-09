@@ -1,0 +1,127 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using NekoOrganize.Core;
+
+namespace NekoOrganize.App;
+
+/// <summary>설정 창: 이름 낱말·판정 비율([저장]으로 적음), 화면 언어·테마(고르는 즉시 적용), 정보</summary>
+public partial class SettingsWindow
+{
+    public SettingsWindow()
+    {
+        InitializeComponent();
+        UiText.Apply(this);   // XAML 글을 화면 언어로 (창이 뜨기 전에)
+        Loc.Changed += OnLanguageChanged;
+
+        var s = App.Settings;
+        SwNameTags.IsChecked = s.UseNameTags;
+        TxtTagsUncensored.Text = s.TagsUncensored;
+        TxtTagsTranslated.Text = s.TagsTranslated;
+        TxtTagsIgnore.Text = s.TagsIgnore;
+        SldShared.Value = s.MinSharedPercent;
+        TxtSharedValue.Text = $"{s.MinSharedPercent}%";
+        UiText.FillLanguagePicker(CmbUiLanguage);
+        (s.Theme == "Dark" ? RbThemeDark : RbThemeLight).IsChecked = true;
+        TxtAboutVersion.Text = Loc.F($"버전 v{new UpdateService().CurrentVersion}");
+    }
+
+    /// <summary>칸의 값을 설정에 적고 저장함</summary>
+    /// <returns>저장됐으면 true (못 쓰면 아래 줄에 까닭을 적고 false)</returns>
+    private bool Save()
+    {
+        var s = App.Settings;
+        s.UseNameTags = SwNameTags.IsChecked == true;
+        s.TagsUncensored = TxtTagsUncensored.Text.Trim();
+        s.TagsTranslated = TxtTagsTranslated.Text.Trim();
+        s.TagsIgnore = TxtTagsIgnore.Text.Trim();
+        s.MinSharedPercent = Math.Clamp((int)Math.Round(SldShared.Value), 50, 100);
+        try
+        {
+            s.Save();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            TxtNote.Text = Loc.F($"설정을 저장하지 못했다냥 — {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>[저장] 단추: 저장되면 닫음 (실패하면 그대로 둠)</summary>
+    private void BtnSave_Click(object sender, RoutedEventArgs e)
+    {
+        if (Save()) Close();
+    }
+
+    /// <summary>[닫기] 단추: 이름 낱말·판정 칸의 고친 것은 버리고 닫음</summary>
+    private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
+
+    /// <summary>[기본 낱말로 되돌리기] 단추: 세 낱말 칸을 기본값으로 채움 (저장은 [저장]을 눌러야)</summary>
+    private void BtnDefaultTags_Click(object sender, RoutedEventArgs e)
+    {
+        var defaults = new AppSettings();
+        TxtTagsUncensored.Text = defaults.TagsUncensored;
+        TxtTagsTranslated.Text = defaults.TagsTranslated;
+        TxtTagsIgnore.Text = defaults.TagsIgnore;
+    }
+
+    /// <summary>같은 쪽 비율을 끌면 옆의 숫자를 맞춤</summary>
+    private void SldShared_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (TxtSharedValue != null) TxtSharedValue.Text = $"{(int)Math.Round(e.NewValue)}%";
+    }
+
+    /// <summary>화면 언어 칸에서 고르면 바로 저장·적용</summary>
+    private void UiLanguage_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        UiText.ApplyPicked(CmbUiLanguage, save: true);
+    }
+
+    /// <summary>테마를 고르면 바로 저장하고 열린 창 전부에 적용</summary>
+    private void Theme_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        var theme = RbThemeDark.IsChecked == true ? "Dark" : "Light";
+        App.Settings.Theme = theme;
+        try { App.Settings.Save(); } catch { /* 못 써도 이번 실행은 바뀜 */ }
+        AppTheme.Apply(theme);       // 열린 모든 창에 즉시 반영
+        MangaTextures.Refresh();     // 격자·톤망점도 새 테마 색으로
+        AppTheme.RefreshLogo();      // 로고는 스냅샷 브러시라 새로 그려야 함
+    }
+
+    /// <summary>[데이터 폴더 열기] 단추: 설정·캐시·오류 기록이 있는 폴더를 엶</summary>
+    private void BtnDataDir_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(AppSettings.DataDir);
+            Process.Start(new ProcessStartInfo { FileName = AppSettings.DataDir, UseShellExecute = true });
+        }
+        catch (Exception ex) { TxtNote.Text = Loc.F($"폴더를 열지 못했다냥 — {ex.Message}"); }
+    }
+
+    /// <summary>[GitHub 열기] 단추: 저장소 쪽을 브라우저로 엶</summary>
+    private void BtnGitHub_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo { FileName = UpdateService.RepoUrl, UseShellExecute = true }); }
+        catch (Exception ex) { TxtNote.Text = Loc.F($"쪽을 열지 못했다냥 — {ex.Message}"); }
+    }
+
+    /// <summary>화면 언어가 바뀌면 코드가 채운 글을 다시 채움 (XAML 글은 UiText 담당)</summary>
+    private void OnLanguageChanged()
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.InvokeAsync(OnLanguageChanged); return; }
+        TxtAboutVersion.Text = Loc.F($"버전 v{new UpdateService().CurrentVersion}");
+        TxtNote.Text = "";
+    }
+
+    /// <summary>닫히면 화면 언어 변경 구독을 뗌</summary>
+    protected override void OnClosed(EventArgs e)
+    {
+        Loc.Changed -= OnLanguageChanged;   // 정적 이벤트라 안 떼면 닫힌 창이 남음
+        base.OnClosed(e);
+    }
+}

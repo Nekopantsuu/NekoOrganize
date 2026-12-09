@@ -1,0 +1,12 @@
+bin/
+obj/
+publish/
+*.user
+.vs/
+# 로컬 실데이터 (설정·작업 결과물) — 커밋 금지
+# 주의: Windows는 ignore가 대소문자 무시라 'runtime/'처럼 쓰면
+# src 아래의 같은 이름 소스 폴더까지 제외된다 — 반드시 루트 고정(/)으로 쓸 것.
+settings.json
+/runtime/
+/output/
+/tmp/

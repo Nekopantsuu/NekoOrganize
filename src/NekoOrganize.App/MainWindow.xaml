@@ -1,0 +1,330 @@
+<ui:FluentWindow x:Class="NekoOrganize.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="NekoOrganize" Height="780" Width="1260" MinHeight="560" MinWidth="940"
+        WindowStartupLocation="CenterScreen"
+        ExtendsContentIntoTitleBar="True"
+        WindowBackdropType="None"
+        WindowCornerPreference="Round"
+        Icon="pack://application:,,,/app.ico"
+        Background="{DynamicResource NekoBg}">
+    <ui:FluentWindow.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <!-- 분류 카드의 폴더 줄: 긴 경로는 끝쪽 조각만 보이고 도움말로 전체를 보임 (FolderItem) -->
+        <DataTemplate x:Key="FolderLine">
+            <TextBlock Text="{Binding Display}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis" FontSize="12"
+                       Foreground="{DynamicResource NekoText}"/>
+        </DataTemplate>
+        <Style x:Key="FolderList" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Height" Value="62"/>
+            <Setter Property="Margin" Value="0,6,0,0"/>
+            <Setter Property="SelectionMode" Value="Extended"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="ItemTemplate" Value="{StaticResource FolderLine}"/>
+        </Style>
+        <Style x:Key="FolderHint" TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+            <Setter Property="Margin" Value="4,10,0,0"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+        </Style>
+        <!-- 결과 목록의 줄: 묶음의 첫 줄 위에 금을 긋고, 옮긴 줄은 흐리게 -->
+        <Style x:Key="PlanRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoStroke}"/>
+            <Setter Property="ToolTip" Value="{Binding Status}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding FirstInGroup}" Value="True">
+                    <Setter Property="BorderThickness" Value="0,1.5,0,0"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Moved}" Value="True">
+                    <Setter Property="Opacity" Value="0.5"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </ui:FluentWindow.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <!-- 창 전체에 깔리는 톤망점 (원고 질감) -->
+        <Rectangle Fill="{DynamicResource MangaDots}" Grid.RowSpan="4" IsHitTestVisible="False"/>
+
+        <ui:TitleBar Grid.Row="0" Title="NekoOrganize">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="{DynamicResource NekoLogoSmall}"/>
+            </ui:TitleBar.Icon>
+            <ui:TitleBar.Header>
+                <TextBlock x:Name="TxtVersion" VerticalAlignment="Center" Margin="8,0"
+                           Foreground="{DynamicResource NekoHint}" FontSize="12"/>
+            </ui:TitleBar.Header>
+        </ui:TitleBar>
+
+        <!-- 분류 카드 네 장(우선순위 순) + 찾기 단추. 카드에 폴더를 끌어다 놓으면 그 분류로 들어감 (MainWindow.Library.cs) -->
+        <Grid x:Name="CardsPane" Grid.Row="1" Margin="16,8,16,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{DynamicResource NekoFeatureCard}" Margin="0,0,8,0" Padding="12,10"
+                    AllowDrop="True" Drop="Card_Drop" DragOver="Card_DragOver" Tag="UncensoredTranslated">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top">
+                        <ui:Button DockPanel.Dock="Right" Content="－" Padding="9,2" Margin="4,0,0,0" Tag="UncensoredTranslated" Click="BtnRemoveFolder_Click"
+                                   ToolTip="고른 폴더를 목록에서 뺀다냥 (폴더는 그대로다냥)"/>
+                        <ui:Button DockPanel.Dock="Right" Content="＋" Padding="9,2" Tag="UncensoredTranslated" Click="BtnAddFolder_Click"
+                                   ToolTip="이 분류의 만화 폴더를 넣는다냥"/>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="① 무검열 번역완료" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <Grid>
+                        <ListBox x:Name="LstUncensoredTranslated" Style="{StaticResource FolderList}" Tag="UncensoredTranslated" KeyDown="FolderList_KeyDown"/>
+                        <TextBlock x:Name="HintUncensoredTranslated" Style="{StaticResource FolderHint}" Text="가장 먼저 남기는 분류다냥. 폴더를 끌어다 놓으라냥"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Column="1" Style="{DynamicResource NekoFeatureCard}" Margin="0,0,8,0" Padding="12,10"
+                    AllowDrop="True" Drop="Card_Drop" DragOver="Card_DragOver" Tag="Uncensored">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top">
+                        <ui:Button DockPanel.Dock="Right" Content="－" Padding="9,2" Margin="4,0,0,0" Tag="Uncensored" Click="BtnRemoveFolder_Click"
+                                   ToolTip="고른 폴더를 목록에서 뺀다냥 (폴더는 그대로다냥)"/>
+                        <ui:Button DockPanel.Dock="Right" Content="＋" Padding="9,2" Tag="Uncensored" Click="BtnAddFolder_Click"
+                                   ToolTip="이 분류의 만화 폴더를 넣는다냥"/>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="② 무검열" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <Grid>
+                        <ListBox x:Name="LstUncensored" Style="{StaticResource FolderList}" Tag="Uncensored" KeyDown="FolderList_KeyDown"/>
+                        <TextBlock x:Name="HintUncensored" Style="{StaticResource FolderHint}" Text="검열이 없는 원어 만화다냥"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Column="2" Style="{DynamicResource NekoFeatureCard}" Margin="0,0,8,0" Padding="12,10"
+                    AllowDrop="True" Drop="Card_Drop" DragOver="Card_DragOver" Tag="Translated">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top">
+                        <ui:Button DockPanel.Dock="Right" Content="－" Padding="9,2" Margin="4,0,0,0" Tag="Translated" Click="BtnRemoveFolder_Click"
+                                   ToolTip="고른 폴더를 목록에서 뺀다냥 (폴더는 그대로다냥)"/>
+                        <ui:Button DockPanel.Dock="Right" Content="＋" Padding="9,2" Tag="Translated" Click="BtnAddFolder_Click"
+                                   ToolTip="이 분류의 만화 폴더를 넣는다냥"/>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="③ 번역완료" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <Grid>
+                        <ListBox x:Name="LstTranslated" Style="{StaticResource FolderList}" Tag="Translated" KeyDown="FolderList_KeyDown"/>
+                        <TextBlock x:Name="HintTranslated" Style="{StaticResource FolderHint}" Text="번역됐지만 검열이 있는 만화다냥"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Column="3" Style="{DynamicResource NekoFeatureCard}" Margin="0,0,8,0" Padding="12,10"
+                    AllowDrop="True" Drop="Card_Drop" DragOver="Card_DragOver" Tag="Raw">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top">
+                        <ui:Button DockPanel.Dock="Right" Content="－" Padding="9,2" Margin="4,0,0,0" Tag="Raw" Click="BtnRemoveFolder_Click"
+                                   ToolTip="고른 폴더를 목록에서 뺀다냥 (폴더는 그대로다냥)"/>
+                        <ui:Button DockPanel.Dock="Right" Content="＋" Padding="9,2" Tag="Raw" Click="BtnAddFolder_Click"
+                                   ToolTip="이 분류의 만화 폴더를 넣는다냥"/>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="④ 미번역" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <Grid>
+                        <ListBox x:Name="LstRaw" Style="{StaticResource FolderList}" Tag="Raw" KeyDown="FolderList_KeyDown"/>
+                        <TextBlock x:Name="HintRaw" Style="{StaticResource FolderHint}" Text="번역도 안 되고 검열도 있는 원본이다냥"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                <ui:Button x:Name="BtnFind" Click="BtnFind_Click" Appearance="Primary"
+                           FontWeight="Bold" FontSize="15" Padding="22,12" HorizontalAlignment="Stretch"
+                           Content="✦ 중복 찾기!"
+                           ToolTip="같은 그림을 가진 작품을 찾는다냥. 찾기만 하고 아무것도 옮기지 않는다냥"/>
+                <ui:Button x:Name="BtnStop" Click="BtnStop_Click" IsEnabled="False"
+                           Margin="0,6,0,0" Padding="22,6" HorizontalAlignment="Stretch"
+                           Content="멈추기"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- 결과: 찾기 전에는 안내, 찾은 뒤에는 묶음 목록 + 미리보기 -->
+        <Grid Grid.Row="2" Margin="16,8">
+            <Border x:Name="HintPane" Background="{DynamicResource NekoCard}"
+                    BorderBrush="{DynamicResource NekoStroke}" BorderThickness="2" CornerRadius="0">
+                <Grid>
+                    <Rectangle Fill="{DynamicResource MangaDots}"/>
+                    <Rectangle Fill="{DynamicResource MangaGrid}"/>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Image Source="{DynamicResource NekoLogo}" Width="96" Height="96" HorizontalAlignment="Center"/>
+                        <TextBlock Text="분류 카드에 만화 폴더를 넣고 [중복 찾기]를 누르라냥" FontSize="16"
+                                   Margin="0,16,0,0" HorizontalAlignment="Center" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource NekoText}"/>
+                        <TextBlock Style="{StaticResource HintText}" Margin="0,8,0,0" HorizontalAlignment="Center" TextAlignment="Center"
+                                   Text="만화를 열어 그림이 같은 작품끼리 묶고, 분류가 낮은 쪽을 치울 것으로 고른다냥"/>
+                        <TextBlock Style="{StaticResource HintText}" Margin="0,2,0,0" HorizontalAlignment="Center" TextAlignment="Center"
+                                   Text="찾기는 아무것도 옮기지 않는다냥. 목록을 보고 [중복 정리]를 눌러야 보관 폴더로 옮긴다냥"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <TabControl x:Name="Tabs" Visibility="Collapsed">
+                <TabItem x:Name="TabGroups" Header="중복 묶음">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="460"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="390" MinWidth="240"/>
+                        </Grid.ColumnDefinitions>
+
+                        <ListView x:Name="PlanList" Grid.Column="0" Background="Transparent" BorderThickness="0"
+                                  SelectionMode="Single" ItemContainerStyle="{StaticResource PlanRowStyle}"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                  SelectionChanged="PlanList_SelectionChanged" MouseDoubleClick="PlanList_MouseDoubleClick">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="묶음" Width="62">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding GroupText}" FontWeight="Bold"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="처리" Width="136">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <CheckBox IsChecked="{Binding Checked, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" MinWidth="0" Padding="0" Margin="0,0,4,0"
+                                                              Visibility="{Binding IsRemove, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding ActionText}" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="분류" Width="168">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding ClassText}" ToolTip="{Binding ClassTip}" TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="작품" Width="214">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="쪽" Width="66" DisplayMemberBinding="{Binding Pages}"/>
+                                    <GridViewColumn Header="같은 쪽" Width="72" DisplayMemberBinding="{Binding MatchText}"/>
+                                    <GridViewColumn Header="용량" Width="78" DisplayMemberBinding="{Binding SizeText}"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+
+                        <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent"/>
+
+                        <!-- 미리보기: 고른 줄의 작품(왼쪽)과 그 근거가 된 남는 작품(오른쪽)의 짝이 된 쪽 (MainWindow.Preview.cs) -->
+                        <Border Grid.Column="2" Background="{DynamicResource NekoCanvas}" CornerRadius="0"
+                                BorderBrush="{DynamicResource NekoStroke}" BorderThickness="2">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Top" Background="{DynamicResource NekoStroke}" Padding="8,4">
+                                    <TextBlock x:Name="TxtPreviewTitle" Foreground="{DynamicResource NekoBg}"
+                                               FontWeight="Bold" FontSize="12" TextTrimming="CharacterEllipsis" Text="미리보기"/>
+                                </Border>
+                                <!-- 고른 줄이 왜 남김/치움인지 (옮기다 실패했으면 그 까닭) -->
+                                <TextBlock DockPanel.Dock="Top" Margin="8,8,8,0" TextWrapping="Wrap" Foreground="{DynamicResource NekoText}"
+                                           Text="{Binding SelectedItem.Status, ElementName=PlanList}"/>
+                                <UniformGrid DockPanel.Dock="Top" Columns="2" Margin="8,8,8,0">
+                                    <StackPanel Margin="0,0,4,0">
+                                        <TextBlock x:Name="TxtPreviewLeft" Style="{StaticResource HintText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                        <ui:Button x:Name="BtnOpenLeft" Content="📂 폴더 열기" Click="BtnOpenLeft_Click" Padding="8,3" Margin="0,4,0,0" IsEnabled="False"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="4,0,0,0">
+                                        <TextBlock x:Name="TxtPreviewRight" Style="{StaticResource HintText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                        <ui:Button x:Name="BtnOpenRight" Content="📂 폴더 열기" Click="BtnOpenRight_Click" Padding="8,3" Margin="0,4,0,0" IsEnabled="False"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="8">
+                                    <ItemsControl x:Name="PreviewPairs">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <UniformGrid Columns="2" Margin="0,0,0,10">
+                                                    <StackPanel Margin="0,0,4,0">
+                                                        <Border Background="{DynamicResource NekoBg}" BorderBrush="{DynamicResource NekoStroke}" BorderThickness="1.5" MinHeight="60">
+                                                            <Image Source="{Binding Left}" Stretch="Uniform" MaxHeight="250" Margin="1"/>
+                                                        </Border>
+                                                        <TextBlock Text="{Binding LeftLabel}" Style="{StaticResource HintText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                    <StackPanel Margin="4,0,0,0" Visibility="{Binding HasRight, Converter={StaticResource BoolToVis}}">
+                                                        <Border Background="{DynamicResource NekoBg}" BorderBrush="{DynamicResource NekoStroke}" BorderThickness="1.5" MinHeight="60">
+                                                            <Image Source="{Binding Right}" Stretch="Uniform" MaxHeight="250" Margin="1"/>
+                                                        </Border>
+                                                        <TextBlock Text="{Binding RightLabel}" Style="{StaticResource HintText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                </UniformGrid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+                <TabItem x:Name="TabSkipped" Header="건너뛴 작품">
+                    <ListView x:Name="SkipList" Background="Transparent" BorderThickness="0" MouseDoubleClick="SkipList_MouseDoubleClick">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="작품" Width="300">
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Header="까닭" Width="440">
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Reason}" ToolTip="{Binding Reason}" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Header="자리" Width="360">
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Place}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+                </TabItem>
+            </TabControl>
+        </Grid>
+
+        <!-- 하단 바 -->
+        <Border Grid.Row="3" Padding="16,10" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource NekoStroke}">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                    <ui:Button x:Name="BtnSettings" Content="⚙ 설정" Click="BtnSettings_Click" Padding="14,6"/>
+                    <ui:Button x:Name="BtnHold" Content="📂 보관 폴더" Click="BtnHold_Click" Padding="14,6" Margin="8,0,0,0"
+                               ToolTip="치운 작품을 옮겨 둔 폴더를 연다냥. 확인한 뒤 직접 비우면 된다냥"/>
+                    <ui:Button x:Name="BtnApply" Content="🧹 중복 정리" Click="BtnApply_Click" Padding="14,6" Margin="8,0,0,0"
+                               Appearance="Caution" IsEnabled="False"
+                               ToolTip="체크한 '치움' 작품을 보관 폴더로 옮긴다냥. 지우지는 않는다냥"/>
+                    <ui:Button x:Name="BtnUpdate" Content="🎀 새 버전!" Click="BtnUpdate_Click"
+                               Appearance="Caution" Padding="14,6" Margin="8,0,0,0" Visibility="Collapsed"/>
+                </StackPanel>
+                <ProgressBar x:Name="Bar" DockPanel.Dock="Right" Width="150" Height="8" Minimum="0" Maximum="100" Margin="12,0,0,0"
+                             VerticalAlignment="Center" Foreground="{DynamicResource NekoPink}" Visibility="Collapsed"/>
+                <TextBlock x:Name="TxtStatus" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="12,0,0,0"
+                           Foreground="{DynamicResource NekoHint}" Text="준비 완료다냥 ♪" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>
