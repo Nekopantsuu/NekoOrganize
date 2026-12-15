@@ -38,6 +38,17 @@ If you change the folders or the settings after looking at the list, search agai
 - A keyword in a folder name below it switches a property on as well. Example: `Title [uncensored]` inside a folder on the untranslated card is treated as uncensored. Such rows are marked with 🏷 in the list.
 - Change the keywords under **⚙ Settings → 🏷 Name keywords**. Hover over a category in the list to see which keyword caused it.
 
+### Artist folder mode (experimental)
+
+If you keep each artist in a folder split into `미번역` (untranslated) · `번역` (translated) · `무검열` (uncensored) folders, turn on **⚙ Settings → 📚 Artist folder mode**. It is off by default.
+
+- A **Collection folders** card replaces the category cards. Add the folder that holds your artist folders (for example `hitomi_downloaded`).
+- In each artist folder, the best copy of every work is gathered into a `완료` (Done) folder and the replaced copies are moved to a `중복` (Duplicates) folder. Nothing is deleted.
+- The order is uncensored + translated > translated > untranslated. A finished NekoManga translation (`…_neko`) of an uncensored copy comes first. Uncensored copies that are not translated yet wait for their translation.
+- Copies that NekoManga is still translating, and their originals, are left alone.
+- Uncensored and censored copies of the same work are collected in a `학습` (Training) folder, with the page pairs written to `pairs.json` (you can turn this off in Settings).
+- Change the version folder names (such as `번역완` or `무삭제`) in Settings.
+
 ## Good to know
 
 - One manga is **a folder with the page images directly inside** (jpg, png, webp, bmp, gif …). Archives are not handled yet.
