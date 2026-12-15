@@ -28,27 +28,16 @@ public static class BookScanner
     /// <param name="tags">이름 낱말 규칙</param>
     /// <param name="problems">없는 폴더·못 읽은 폴더를 여기에 더함 (훑기는 계속 감)</param>
     /// <param name="found">작품을 찾을 때마다 지금까지 찾은 수를 알림</param>
+    /// <param name="resultFolders">주면 NekoManga 결과 폴더(…_neko)를 작품으로 잡지 않고 그 경로를 여기에 더함 (안 들어감). null이면 결과 폴더도 보통 폴더</param>
     /// <returns>작품 목록 (경로 순)</returns>
     public static IReadOnlyList<Book> Scan(IReadOnlyList<LibraryFolder> folders, NameTags tags, ICollection<ScanProblem> problems,
-        Action<int>? found = null, CancellationToken ct = default)
+        Action<int>? found = null, CancellationToken ct = default, ICollection<string>? resultFolders = null)
     {
         // 같은 폴더가 두 번 오면 첫 줄만 (전체 경로로 견줌)
         var roots = new List<LibraryFolder>();
         foreach (var folder in folders)
         {
-            string full;
-            try { full = LibraryFolder.Normalize(Path.GetFullPath(folder.Path)); }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException)
-            {
-                problems.Add(new ScanProblem(folder.Path, Loc.F($"경로를 읽지 못했다냥 — {ex.Message}")));
-                continue;
-            }
-            // 보관 폴더·휴지통(또는 그 안)을 라이브러리로 넣은 것은 안 받음 (치운 사본이 남길 작품이 되면 안 됨)
-            if (full.Split(Path.DirectorySeparatorChar).Any(TrashFolders.Contains))
-            {
-                problems.Add(new ScanProblem(full, Loc.T("보관 폴더나 휴지통 안은 라이브러리로 쓸 수 없어 훑지 않았다냥")));
-                continue;
-            }
+            if (TidyRoot(folder.Path, problems) is not { } full) continue;   // 잘못된 경로·보관 폴더·휴지통 (문제는 이미 더함)
             if (!roots.Any(r => string.Equals(r.Path, full, StringComparison.OrdinalIgnoreCase))) roots.Add(folder with { Path = full });
         }
         var rootPaths = new HashSet<string>(roots.Select(r => r.Path), StringComparer.OrdinalIgnoreCase);
@@ -82,7 +71,12 @@ public static class BookScanner
                     books.Add(new Book(dir, root.Path, c.Class, c.UncensoredTag, c.TranslatedTag, pages));
                     found?.Invoke(books.Count);
                 }
-                foreach (var name in children) pending.Push((Path.Combine(dir, name), [.. segments, name]));
+                foreach (var name in children)
+                {
+                    // 결과 폴더를 따로 받으면 작품으로 잡지도 들어가지도 않음
+                    if (resultFolders != null && NekoResults.IsResultFolder(name)) { resultFolders.Add(Path.Combine(dir, name)); continue; }
+                    pending.Push((Path.Combine(dir, name), [.. segments, name]));
+                }
             }
         }
         books.Sort((a, b) => string.Compare(a.Path, b.Path, StringComparison.OrdinalIgnoreCase));
@@ -149,6 +143,32 @@ public static class BookScanner
         || TrashFolders.Contains(name)
         || LitterFolders.Contains(name);
 
+    /// <summary>경로의 조각에 보관 폴더·휴지통의 이름이 든 경로인지 (그 안은 라이브러리로 쓸 수 없음)</summary>
+    /// <param name="fullPath">전체 경로</param>
+    internal static bool IsInsideTrash(string fullPath) => fullPath.Split(Path.DirectorySeparatorChar).Any(TrashFolders.Contains);
+
+    /// <summary>라이브러리·모음 폴더로 받은 경로를 다듬고 받을 수 있는지 봄 (기존 방식과 작가 폴더 방식이 같이 씀)</summary>
+    /// <param name="path">받은 경로</param>
+    /// <param name="problems">못 받는 까닭을 여기에 더함</param>
+    /// <returns>전체 경로 (끝 구분자 없이). 경로가 잘못됐거나 보관 폴더·휴지통(또는 그 안)이면 null</returns>
+    internal static string? TidyRoot(string path, ICollection<ScanProblem> problems)
+    {
+        string full;
+        try { full = LibraryFolder.Normalize(Path.GetFullPath(path)); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException)
+        {
+            problems.Add(new ScanProblem(path, Loc.F($"경로를 읽지 못했다냥 — {ex.Message}")));
+            return null;
+        }
+        // 보관 폴더·휴지통(또는 그 안)은 안 받음 (치운 사본이 남길 작품이 되면 안 됨)
+        if (IsInsideTrash(full))
+        {
+            problems.Add(new ScanProblem(full, Loc.T("보관 폴더나 휴지통 안은 라이브러리로 쓸 수 없어 훑지 않았다냥")));
+            return null;
+        }
+        return full;
+    }
+
     /// <summary>작품 폴더에 쪽 파일과 사이드카·찌꺼기 말고 다른 것이 들어 있는지 (있으면 폴더째 옮기지 않고 쪽 파일만 옮김)</summary>
     /// <returns>다른 작품·딸린 파일(영상·글·압축)·보관 폴더가 하나라도 있으면 true. 못 읽거나 들여다보지 않는 폴더가 있어도 true (모르면 폴더째 옮기지 않음)</returns>
     /// <remarks>
@@ -179,10 +199,10 @@ public static class BookScanner
     }
 
     /// <summary>작품 폴더와 같이 옮겨도 되는 찌꺼기 파일인지 (점으로 시작하는 파일, Windows의 미리보기·폴더 설정 파일)</summary>
-    private static bool IsLitterFile(string name) => name.StartsWith('.') || LitterFiles.Contains(name);
+    internal static bool IsLitterFile(string name) => name.StartsWith('.') || LitterFiles.Contains(name);
 
     /// <summary>들어가 볼 하위 폴더인지 (건너뛰는 이름·Windows가 지키는 폴더·이어 붙인 폴더가 아닌 것)</summary>
-    private static bool Enters(DirectoryInfo d) =>
+    internal static bool Enters(DirectoryInfo d) =>
         !IsSkippedFolder(d.Name)
         && (d.Attributes & Protected) != Protected       // 숨김+시스템만 뺌 (시스템 속성만 붙은 폴더는 아이콘을 바꾼 사용자 폴더)
         && d.LinkTarget == null;                         // 정션·심볼릭 링크는 안 따라감 (같은 작품이 두 경로로 잡힘)

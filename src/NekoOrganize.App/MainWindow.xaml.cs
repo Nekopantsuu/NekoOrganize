@@ -11,7 +11,7 @@ using Velopack;
 namespace NekoOrganize.App;
 
 /// <summary>메인 창의 뼈대: 시작·닫기, 작업 중 상태, 화면 언어, 설정 창, 업데이트</summary>
-/// <remarks>일마다 partial로 나눔: Library(분류 카드) · Find(찾기·결과 목록) · Apply(정리·보관 폴더) · Preview(미리보기)</remarks>
+/// <remarks>일마다 partial로 나눔: Library(분류 카드) · Artist(모음 폴더 카드·방식 바꾸기) · Find(찾기·결과 목록) · Apply(정리·보관 폴더) · Preview(미리보기)</remarks>
 public partial class MainWindow
 {
     private readonly UpdateService _update = new();
@@ -32,6 +32,7 @@ public partial class MainWindow
 
         TxtVersion.Text = $"v{_update.CurrentVersion}";
         InitLibrary();
+        InitArtistRoots();
         InitResults();
         Loaded += async (_, _) =>
         {
@@ -138,6 +139,7 @@ public partial class MainWindow
         foreach (var row in _rows) row.Refresh();
         SkipList.Items.Refresh();
         if (_cts == null && _plan != null && TxtStatus.Text == _summaryShown) TxtStatus.Text = _summaryShown = Describe.Summary(_plan);
+        if (_cts == null && _artistPlan != null && TxtStatus.Text == _summaryShown) TxtStatus.Text = _summaryShown = Describe.Summary(_artistPlan);
         RefreshTabHeaders();
         if (TxtStatus.Text == _idleStatus) TxtStatus.Text = _idleStatus = IdleStatus();
         ShowPreview(PlanList.SelectedItem as PlanRow);
@@ -158,6 +160,7 @@ public partial class MainWindow
     private void BtnSettings_Click(object sender, RoutedEventArgs e)
     {
         new SettingsWindow { Owner = this }.ShowDialog();
+        ApplyModeLayout();   // 작가 폴더 방식을 켜고 끄면 카드를 바꿔 보임
         // 판정에 드는 설정이 바뀌었으면 지금 목록은 옛 설정의 것 → 정리를 막고 알림
         AfterInputsChanged();
     }

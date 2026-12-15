@@ -141,6 +141,24 @@
                 </DockPanel>
             </Border>
 
+            <!-- 작가 폴더 방식(시험 중)의 모음 폴더 카드 — 설정에서 켜면 분류 카드 넷 대신 보임 (MainWindow.Artist.cs) -->
+            <Border x:Name="ArtistCard" Grid.Column="0" Grid.ColumnSpan="4" Visibility="Collapsed" Style="{DynamicResource NekoFeatureCard}" Margin="0,0,8,0" Padding="12,10"
+                    AllowDrop="True" Drop="ArtistCard_Drop" DragOver="Card_DragOver">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top">
+                        <ui:Button x:Name="BtnRemoveArtistRoot" DockPanel.Dock="Right" Content="－" Padding="9,2" Margin="4,0,0,0" Click="BtnRemoveArtistRoot_Click"
+                                   ToolTip="고른 폴더를 목록에서 뺀다냥 (폴더는 그대로다냥)"/>
+                        <ui:Button x:Name="BtnAddArtistRoot" DockPanel.Dock="Right" Content="＋" Padding="9,2" Click="BtnAddArtistRoot_Click"
+                                   ToolTip="작가 폴더들이 든 모음 폴더를 넣는다냥"/>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="📚 모음 폴더 (작가 폴더 방식 · 시험 중)" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <Grid>
+                        <ListBox x:Name="LstArtistRoots" Style="{StaticResource FolderList}" KeyDown="ArtistRootList_KeyDown"/>
+                        <TextBlock x:Name="HintArtistRoots" Style="{StaticResource FolderHint}" Text="작가 폴더들이 든 폴더를 끌어다 놓으라냥. 작가 폴더마다 완료·중복·학습 폴더가 생긴다냥"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
             <StackPanel Grid.Column="4" VerticalAlignment="Center">
                 <ui:Button x:Name="BtnFind" Click="BtnFind_Click" Appearance="Primary"
                            FontWeight="Bold" FontSize="15" Padding="22,12" HorizontalAlignment="Stretch"
@@ -161,12 +179,13 @@
                     <Rectangle Fill="{DynamicResource MangaGrid}"/>
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                         <Image Source="{DynamicResource NekoLogo}" Width="96" Height="96" HorizontalAlignment="Center"/>
-                        <TextBlock Text="분류 카드에 만화 폴더를 넣고 [중복 찾기]를 누르라냥" FontSize="16"
+                        <!-- 글은 방식에 따라 MainWindow.Artist.cs의 ApplyModeLayout이 넣음 (아래는 기존 방식의 글) -->
+                        <TextBlock x:Name="TxtHintTitle" Text="분류 카드에 만화 폴더를 넣고 [중복 찾기]를 누르라냥" FontSize="16"
                                    Margin="0,16,0,0" HorizontalAlignment="Center" FontWeight="SemiBold"
                                    Foreground="{DynamicResource NekoText}"/>
-                        <TextBlock Style="{StaticResource HintText}" Margin="0,8,0,0" HorizontalAlignment="Center" TextAlignment="Center"
+                        <TextBlock x:Name="TxtHintBody1" Style="{StaticResource HintText}" Margin="0,8,0,0" HorizontalAlignment="Center" TextAlignment="Center"
                                    Text="만화를 열어 그림이 같은 작품끼리 묶고, 분류가 낮은 쪽을 치울 것으로 고른다냥"/>
-                        <TextBlock Style="{StaticResource HintText}" Margin="0,2,0,0" HorizontalAlignment="Center" TextAlignment="Center"
+                        <TextBlock x:Name="TxtHintBody2" Style="{StaticResource HintText}" Margin="0,2,0,0" HorizontalAlignment="Center" TextAlignment="Center"
                                    Text="찾기는 아무것도 옮기지 않는다냥. 목록을 보고 [중복 정리]를 눌러야 보관 폴더로 옮긴다냥"/>
                     </StackPanel>
                 </Grid>
@@ -183,8 +202,18 @@
 
                         <ListView x:Name="PlanList" Grid.Column="0" Background="Transparent" BorderThickness="0"
                                   SelectionMode="Single" ItemContainerStyle="{StaticResource PlanRowStyle}"
-                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                                   SelectionChanged="PlanList_SelectionChanged" MouseDoubleClick="PlanList_MouseDoubleClick">
+                            <!-- 작가 폴더 방식에서만 작가로 묶음 (코드가 묶음을 걸 때만 머리가 보임) -->
+                            <ListView.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.HeaderTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14" Margin="6,10,0,4"/>
+                                        </DataTemplate>
+                                    </GroupStyle.HeaderTemplate>
+                                </GroupStyle>
+                            </ListView.GroupStyle>
                             <ListView.View>
                                 <GridView>
                                     <GridViewColumn Header="묶음" Width="62">
@@ -205,21 +234,21 @@
                                             </DataTemplate>
                                         </GridViewColumn.CellTemplate>
                                     </GridViewColumn>
-                                    <GridViewColumn Header="분류" Width="168">
+                                    <GridViewColumn Header="분류" Width="224">
                                         <GridViewColumn.CellTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding ClassText}" ToolTip="{Binding ClassTip}" TextTrimming="CharacterEllipsis"/>
                                             </DataTemplate>
                                         </GridViewColumn.CellTemplate>
                                     </GridViewColumn>
-                                    <GridViewColumn Header="작품" Width="214">
+                                    <GridViewColumn Header="작품" Width="170">
                                         <GridViewColumn.CellTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding Name}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis"/>
                                             </DataTemplate>
                                         </GridViewColumn.CellTemplate>
                                     </GridViewColumn>
-                                    <GridViewColumn Header="쪽" Width="66" DisplayMemberBinding="{Binding Pages}"/>
+                                    <GridViewColumn Header="쪽" Width="54" DisplayMemberBinding="{Binding Pages}"/>
                                     <GridViewColumn Header="같은 쪽" Width="72" DisplayMemberBinding="{Binding MatchText}"/>
                                     <GridViewColumn Header="용량" Width="78" DisplayMemberBinding="{Binding SizeText}"/>
                                 </GridView>

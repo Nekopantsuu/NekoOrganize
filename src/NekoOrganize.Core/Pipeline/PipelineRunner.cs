@@ -12,6 +12,10 @@ namespace NekoOrganize.Core.Pipeline;
 ///   ── 여기까지가 찾기(RunAsync). 아무것도 옮기지 않음 ──
 ///   (사용자가 계획을 보고 고름) → [정리(ApplyAsync): 치울 작품을 보관 폴더로 옮기고 기록]
 ///
+///   작가 폴더 방식(시험 중): 모음 폴더 → [작가 폴더 찾기] → 작가마다 [훑기: 판 폴더·완료·NekoManga 결과에 역할을 매김]
+///                  → [지문] → [맞대기·고르기: 작가 폴더 안에서만, 완료로·중복으로·학습으로·기다림] (RunArtistAsync)
+///   (사용자가 고름) → [정리(ApplyArtistAsync): 묶음마다 한 덩어리로 완료·중복·학습에 옮기고 기록]
+///
 /// 앞 단계의 결과물이 뒤 단계의 재료임. 전부 프로세스 안에서 돌고 모델·서버가 없음.</summary>
 /// <remarks>화면 스레드에서 바로 부르지 말 것 (훑기가 첫 await 전에 돎 → Task.Run으로)</remarks>
 public partial class PipelineRunner(AppSettings settings) : IDisposable
@@ -76,18 +80,27 @@ public partial class PipelineRunner(AppSettings settings) : IDisposable
             throw new PipelineRefusedException(Loc.T("라이브러리 폴더가 없다냥 — 분류 카드에 만화 폴더를 넣어 줘냥"));
         if (!folders.Any(f => Directory.Exists(f.Path)))
             throw new PipelineRefusedException(Loc.T("라이브러리 폴더를 하나도 찾지 못했다냥 — 드라이브가 연결돼 있는지 봐 줘냥"));
-        // 그림을 읽는 부품이 안 뜨면 모든 쪽이 "못 읽은 쪽"이 됨 → 시작하기 전에 까닭을 알림
+        RefuseIfNoImageReader();
+        return ContextFor(folders, progress, ct);
+    }
+
+    /// <summary>그림을 읽는 부품이 안 뜨면 시작하지 않음 (모든 쪽이 "못 읽은 쪽"이 됨 → 시작하기 전에 까닭을 알림)</summary>
+    private void RefuseIfNoImageReader()
+    {
         if (HashPageOverride == null && ImgIo.LoadProblem() is { } why)
             throw new PipelineRefusedException(Loc.F($"그림을 읽는 부품을 불러오지 못했다냥 — {why}\nWindows N 에디션이면 '미디어 기능 팩'을 깔아야 한다냥"));
-        return new RunContext
-        {
-            Folders = folders,
-            Tags = NameTags.From(settings),
-            Cache = FingerprintCache.Load(Path.Combine(CacheDirOverride ?? AppSettings.CacheDir, "pages.bin")),
-            Progress = progress,
-            Ct = ct,
-        };
     }
+
+    /// <summary>한 실행의 공유 상태를 만듦</summary>
+    /// <param name="folders">훑을 폴더들 (지문 캐시를 가지치기할 범위)</param>
+    private RunContext ContextFor(IReadOnlyList<LibraryFolder> folders, IProgress<JobProgress> progress, CancellationToken ct) => new()
+    {
+        Folders = folders,
+        Tags = NameTags.From(settings),
+        Cache = FingerprintCache.Load(Path.Combine(CacheDirOverride ?? AppSettings.CacheDir, "pages.bin")),
+        Progress = progress,
+        Ct = ct,
+    };
 
     /// <summary>진행을 알림 (진행률은 줄지 않게 맞춤)</summary>
     /// <param name="often">자주 불리는 보고인지 (true면 마지막 보고에서 0.1초가 안 지났을 때 건너뜀)</param>

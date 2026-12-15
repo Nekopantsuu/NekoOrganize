@@ -462,4 +462,32 @@ public class BookScannerTests
         Assert.Equal(books[0].Pages, books[1].Pages);
         Assert.Empty(problems);
     }
+
+
+    [Fact]
+    public void Scan_WithResultFolders_CollectsNekoFoldersInsteadOfBooks()
+    {
+        using var t = new TempDir();
+        var book = MakeBook(t.At("lib", "book"), 3);
+        var result = MakeBook(t.At("lib", "book", "book_neko"), "001_jpg.png", "002_jpg.png");
+        var aside = MakeBook(t.At("lib", "번역완료", "other_neko"), "001_jpg.png");
+        var results = new List<string>();
+
+        var books = BookScanner.Scan([new LibraryFolder(BookClass.Raw, t.At("lib"))], NameTags.None, new List<ScanProblem>(), resultFolders: results);
+
+        Assert.Equal([book], books.Select(b => b.Path));
+        Assert.Equal(new[] { result, aside }.Order(StringComparer.OrdinalIgnoreCase), results.Order(StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Scan_WithoutResultFolders_NekoFolderIsStillABook()
+    {
+        using var t = new TempDir();
+        var book = MakeBook(t.At("lib", "book"), 3);
+        var result = MakeBook(t.At("lib", "book", "book_neko"), "001_jpg.png", "002_jpg.png");
+
+        var books = Scan(t.At("lib"));
+
+        Assert.Equal([book, result], books.Select(b => b.Path));
+    }
 }

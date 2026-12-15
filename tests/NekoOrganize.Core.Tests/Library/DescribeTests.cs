@@ -132,4 +132,31 @@ public class DescribeTests
         var withReview = new DedupePlan([new DedupeGroup([new PlanItem(keeper, PlanAction.Keep, null, null), removal, review])], [], 40);
         Assert.Equal("작품 40편 가운데 묶음 1개 · 치울 작품 2편 (12.0 MB) · 그 가운데 1편은 이 작품에만 있는 쪽이 많아 체크를 풀어 두었다냥", Describe.Summary(withReview));
     }
+
+    [Fact]
+    public void Reason_ArtistVersionsHeldInPlace_SayWhyTheyStay()
+    {
+        var ids = ShelfTestHelpers.Ids(1, 3);
+        var source = ShelfTestHelpers.Shelf("r", ShelfKind.Copy, BookClass.Raw, ids, "미번역").Item;
+        var result = ShelfTestHelpers.Shelf("r_neko", ShelfKind.Result, BookClass.Translated, ids, "미번역", state: NekoState.InProgress, sourceName: "r", sourceOrigin: "미번역").Item;
+        var done = ShelfTestHelpers.Shelf("x", ShelfKind.Done, BookClass.Raw, ids, "완료").Item with { Busy = true };
+
+        Assert.Equal("번역 중인 NekoManga 결과의 원본이라 그대로 둔다냥", Describe.Reason(new ArtistPlanItem(source, ArtistAction.InProgress, null, null)));
+        Assert.Equal("NekoManga 번역이 아직 덜 끝났다냥", Describe.Reason(new ArtistPlanItem(result, ArtistAction.InProgress, null, null)));
+        Assert.Equal("안에 NekoManga 결과가 든 완료 작품이라 그대로 둔다냥", Describe.Reason(new ArtistPlanItem(done, ArtistAction.InProgress, null, null)));
+    }
+
+    [Fact]
+    public void Reason_SourceOfAFinishedNekoResult_SaysItLeavesWithIt()
+    {
+        // 지문 맞춤 없이 owner로 이어진 원본 — "가장 우선인 작품"이라고 하면 안 됨
+        var ids = ShelfTestHelpers.Ids(1, 3);
+        var source = ShelfTestHelpers.Shelf("r", ShelfKind.Copy, BookClass.Raw, ids, "미번역").Item;
+        var result = ShelfTestHelpers.Shelf("r_neko", ShelfKind.Result, BookClass.Translated, ids, "미번역", sourceName: "r", sourceOrigin: "미번역").Item;
+
+        Assert.Equal("이 판을 NekoManga로 번역한 결과가 끝나서 원본은 중복으로 간다냥",
+            Describe.Reason(new ArtistPlanItem(source, ArtistAction.ToDuplicate, result.Book, null, Linked: true)));
+        Assert.Equal("이 판을 NekoManga로 번역한 결과가 끝나서 원본은 학습 자료로 간다냥",
+            Describe.Reason(new ArtistPlanItem(source, ArtistAction.ToTraining, result.Book, null, Linked: true)));
+    }
 }

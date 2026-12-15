@@ -1,0 +1,59 @@
+// 작가 폴더 방식의 찾기: 모음 폴더의 작가 폴더마다 훑고 지문을 뽑아 완료·중복·학습·기다림의 계획을 만듦 (아무것도 옮기지 않음)
+using NekoOrganize.Core.Library;
+
+namespace NekoOrganize.Core.Pipeline;
+
+public partial class PipelineRunner
+{
+    /// <summary>시험용: NekoManga 결과의 원본 쪽 지문을 파일 대신 이 함수가 줌</summary>
+    internal Func<string, string>? SourceHashOverride { get; set; }
+
+    /// <summary>설정의 모음 폴더로 작가 폴더 방식의 찾기를 함</summary>
+    public Task<ArtistPlan> RunArtistAsync(IProgress<JobProgress> progress, CancellationToken ct) =>
+        RunArtistAsync(ArtistLibrary.ParseRoots(settings.ArtistRoots), progress, ct);
+
+    /// <summary>모음 폴더의 작가 폴더마다 찾아 계획을 만듦 (아무것도 옮기지 않음)</summary>
+    /// <param name="roots">모음 폴더들</param>
+    /// <param name="progress">진행 보고</param>
+    /// <returns>완료로·중복으로·학습으로·기다림의 계획</returns>
+    /// <remarks>시작할 수 없으면(모음 폴더·작가 폴더가 없음) PipelineRefusedException. 사용자 취소는 OperationCanceledException (뽑아 둔 지문은 캐시에 남음)</remarks>
+    public async Task<ArtistPlan> RunArtistAsync(IReadOnlyList<string> roots, IProgress<JobProgress> progress, CancellationToken ct)
+    {
+        var (cx, artists) = PrepareArtist(roots, progress, ct);
+        Report(cx, JobPhase.Scan, Loc.T("작품을 훑는 중이다냥…"), 0);
+        var shelf = new List<ShelfItem>();
+        foreach (var artist in artists)
+        {
+            ct.ThrowIfCancellationRequested();
+            int before = shelf.Count;
+            shelf.AddRange(ArtistScanner.Scan(artist, cx.Tags, _problems, SourceHashOverride,
+                found => Report(cx, JobPhase.Scan, Loc.F($"작품을 훑는 중이다냥… {before + found}편"), 0, often: true), ct));
+        }
+        var prints = await FingerprintAsync(cx, [.. shelf.Select(s => s.Book)]);
+        Report(cx, JobPhase.Match, Loc.T("같은 그림을 가진 작품을 찾는 중이다냥…"), MatchFrom);
+        var plan = ArtistPlanner.Plan([.. shelf.Select((s, i) => (s, prints[i]))], settings.MinSharedPercent, settings.CollectTrainingPairs, ct, (done, total) =>
+        {
+            Report(cx, JobPhase.Match, Loc.F($"같은 그림을 가진 작품을 찾는 중이다냥… {done}/{total}쌍"), MatchFrom + (MatchTo - MatchFrom) * done / total, often: done < total);
+        }, PairCompared);
+        Report(cx, JobPhase.Plan, Loc.F($"다 찾았다냥 — 묶음 {plan.Groups.Count}개, 옮길 작품 {plan.Moves.Count()}편"), 100);
+        return plan with { Basis = ArtistPlan.BasisOf(roots, settings) };   // 실제로 훑은 모음 폴더로 (설정과 다르면 그 설정으로는 정리 못 함)
+    }
+
+    /// <summary>작가 폴더 방식의 찾기를 시작할 수 있는지 확인하고 공유 상태를 만듦</summary>
+    /// <returns>공유 상태(지문 캐시를 가지치기할 범위 = 모든 판 폴더와 완료 폴더)와 작가 폴더들</returns>
+    /// <remarks>모음 폴더가 없음·하나도 못 찾음·그림 부품이 안 뜸·작가 폴더가 없음은 PipelineRefusedException</remarks>
+    private (RunContext Context, IReadOnlyList<ArtistFolder> Artists) PrepareArtist(IReadOnlyList<string> roots, IProgress<JobProgress> progress, CancellationToken ct)
+    {
+        _problems.Clear();
+        if (roots.Count == 0)
+            throw new PipelineRefusedException(Loc.T("모음 폴더가 없다냥 — 모음 폴더 카드에 만화 폴더를 넣어 줘냥"));
+        if (!roots.Any(Directory.Exists))
+            throw new PipelineRefusedException(Loc.T("모음 폴더를 하나도 찾지 못했다냥 — 드라이브가 연결돼 있는지 봐 줘냥"));
+        RefuseIfNoImageReader();
+        var artists = ArtistLibrary.Find(roots, ArtistNames.From(settings), _problems);
+        if (artists.Count == 0)
+            throw new PipelineRefusedException(Loc.T("작가 폴더를 찾지 못했다냥 — 모음 폴더 바로 아래에 미번역·번역·무검열 폴더가 든 작가 폴더가 있어야 한다냥"));
+        var folders = artists.SelectMany(a => a.ClassFolders.Append(new LibraryFolder(BookClass.UncensoredTranslated, a.DonePath))).ToList();
+        return (ContextFor(folders, progress, ct), artists);
+    }
+}

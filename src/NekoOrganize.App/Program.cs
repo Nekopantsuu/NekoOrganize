@@ -28,6 +28,15 @@ public static class Program
             return;
         }
 
+        // 작가 폴더 방식의 찾기를 창 없이 돌림: NekoOrganize.exe --run-artist <모음 폴더> … [--apply]
+        // 지금 settings.json에 작가 폴더 방식을 켜고 모음 폴더만 인자로 바꿔 돌림 (저장 안 함). 로그는 <첫 모음 폴더>.runlog.txt
+        var artistIdx = Array.IndexOf(args, "--run-artist");
+        if (artistIdx >= 0 && artistIdx + 1 < args.Length)
+        {
+            RunArtistHeadless(args.Skip(artistIdx + 1).TakeWhile(a => !a.StartsWith("--")).ToList(), apply: args.Contains("--apply"));
+            return;
+        }
+
         // 두 작품 폴더를 쪽 단위로 견줌 (같은 작품인데 안 묶인 까닭을 수치로 봄): NekoOrganize.exe --compare <폴더 A> <폴더 B>
         // 결과는 <폴더 A>.compare.txt — 쪽 이름과 거리만 적음 (그림은 어디에도 내보내지 않음)
         var compareIdx = Array.IndexOf(args, "--compare");
@@ -109,6 +118,55 @@ public static class Program
                 var todo = plan.Removals.Where(r => !r.NeedsReview).ToList();
                 var result = runner.ApplyAsync(plan, todo, progress, CancellationToken.None).GetAwaiter().GetResult();
                 Line($"APPLY moved {result.Moved} failed {result.Failed} review-skipped {plan.Removals.Count() - todo.Count} | {string.Join(" ; ", result.RunDirs)}");
+            }
+            Line("RUN OK");
+        }
+        catch (Exception ex) { Line($"RUN FAIL: {ex}"); }
+    }
+
+
+    /// <summary>창 없이 작가 폴더 방식의 찾기(와 정리)를 돌리고 로그를 남김</summary>
+    /// <param name="rootArgs">모음 폴더 인자들</param>
+    /// <param name="apply">true면 계획대로 완료·중복·학습으로 옮김 ("확인 필요" 줄은 안 옮김)</param>
+    private static void RunArtistHeadless(List<string> rootArgs, bool apply)
+    {
+        var roots = rootArgs.Select(r => LibraryFolder.Normalize(Path.GetFullPath(r))).Where(r => r.Length > 0).ToList();
+        var logPath = (roots.Count > 0 ? roots[0] : Path.GetFullPath("nekoorganize")) + ".runlog.txt";
+        using var log = new StreamWriter(logPath, false, System.Text.Encoding.UTF8) { AutoFlush = true };
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        void Line(string text) { lock (log) log.WriteLine($"[{sw.Elapsed:mm\\:ss}] {text}"); }
+        try
+        {
+            if (roots.Count == 0) throw new ArgumentException("인자는 모음 폴더 경로들이다");
+            var settings = AppSettings.Load();
+            settings.UseArtistMode = true;
+            settings.ArtistRoots = ArtistLibrary.FormatRoots(roots);   // 인자의 모음 폴더로 돎 (저장하지 않음). 계획의 바탕이 정리할 때의 설정과 같아야 함
+            using var runner = new PipelineRunner(settings);
+            runner.PairCompared = (x, y, m) =>
+                Line($"PAIR {x.Path} ({x.Pages.Count}p) -> {y.Path} ({y.Pages.Count}p) | matched {m.Matched} pictures {m.Pictures} evidence {m.Evidence} dist {m.DiffRate:0.000} neighbour {m.NeighbourRate:0.000}");
+            string last = "";
+            var progress = new SyncProgress(p =>
+            {
+                var text = p.Item != null
+                    ? $"{p.Phase} | {p.Item} | {p.Stage}" + (p.Error != null ? $" | ERR: {p.Error}" : "") + (p.Warning != null ? $" | WARN: {p.Warning}" : "")
+                    : $"{p.Phase} | {p.Stage}";
+                if (text != last) Line(last = text);
+            });
+            var plan = runner.RunArtistAsync(progress, CancellationToken.None).GetAwaiter().GetResult();
+            var items = plan.Groups.SelectMany(g => g.Items).ToList();
+            int Count(ArtistAction action) => items.Count(i => i.Action == action);
+            Line($"ARTISTS {plan.Groups.Select(g => g.Artist).Distinct(StringComparer.OrdinalIgnoreCase).Count()} | BOOKS {plan.BookCount} | GROUPS {plan.Groups.Count} | DONE {Count(ArtistAction.ToDone)} | STAY {Count(ArtistAction.StayDone)} | DUP {Count(ArtistAction.ToDuplicate)} | TRAIN {Count(ArtistAction.ToTraining)} | WAIT {Count(ArtistAction.Wait)} | INPROGRESS {Count(ArtistAction.InProgress)} | REVIEW {items.Count(i => i.Moves && i.NeedsReview)} | SKIPPED {plan.Skipped.Count} | PROBLEMS {runner.Problems.Count}");
+            for (int g = 0; g < plan.Groups.Count; g++)
+                foreach (var item in plan.Groups[g].Items)
+                    Line($"ITEM {g + 1} | {item.Action}{(item.Moves && item.NeedsReview ? " REVIEW" : "")} | {item.Item.Kind} | {item.Item.Book.Class} | {item.Item.Book.Pages.Count}p | {item.Item.Book.Path}");
+            foreach (var s in plan.Skipped) Line($"SKIP {s.Reason} | {s.Book.Path}");
+            foreach (var p in runner.Problems) Line($"PROBLEM {p.Path} | {p.Message}");
+            if (apply)
+            {
+                // "확인 필요" 줄은 화면에서 사람이 보고 고르는 것 → 여기서는 안 옮김
+                var todo = plan.Moves.Where(m => !m.NeedsReview).ToList();
+                var result = runner.ApplyArtistAsync(plan, todo, progress, CancellationToken.None).GetAwaiter().GetResult();
+                Line($"APPLY moved {result.Moved} failed {result.Failed} review-skipped {plan.Moves.Count() - todo.Count} | {string.Join(" ; ", result.RunDirs)}");
             }
             Line("RUN OK");
         }

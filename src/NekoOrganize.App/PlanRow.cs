@@ -14,9 +14,14 @@ public sealed class PlanRow : INotifyPropertyChanged
     public required int Group { get; init; }
     /// <summary>묶음의 첫 줄인지 (묶음 번호를 보이고 위에 금을 그음)</summary>
     public bool FirstInGroup { get; init; }
+    /// <summary>작가 폴더 방식에서 줄의 작가 (목록을 작가로 묶음, 기존 방식은 null)</summary>
+    public string? ArtistName { get; init; }
 
-    /// <summary>계획이 치우기로 한 줄인지</summary>
-    public bool IsRemove => Item.Action == PlanAction.Remove;
+    /// <summary>작가 폴더 방식의 줄 (있으면 Item은 이 줄의 AsPlanItem — 미리보기·크기에 씀)</summary>
+    public ArtistPlanItem? Artist { get; init; }
+
+    /// <summary>체크해서 옮길 수 있는 줄인지 (기존 방식은 치움 줄, 작가 폴더 방식은 완료·중복·학습으로 옮기는 줄)</summary>
+    public bool IsRemove => Artist?.Moves ?? Item.Action == PlanAction.Remove;
 
     private bool _checked;
     /// <summary>치움 줄에서: 치울 것으로 골라 둠 (체크를 풀면 남김)</summary>
@@ -52,18 +57,22 @@ public sealed class PlanRow : INotifyPropertyChanged
 
     public string GroupText => FirstInGroup ? Group.ToString() : "";
     public string ActionText =>
-        Moved ? Loc.T("옮김") : Failed ? Loc.T("실패") : !IsRemove ? Loc.T("남김") : Checked ? Loc.T("치움")
+        Moved ? Loc.T("옮김") : Failed ? Loc.T("실패")
+        : Artist != null ? (!IsRemove || Checked ? Describe.Action(Artist.Action) : Artist.NeedsReview ? Loc.T("확인 필요") : Loc.T("그대로 (직접 고름)"))
+        : !IsRemove ? Loc.T("남김") : Checked ? Loc.T("치움")
         : Item.NeedsReview ? Loc.T("확인 필요") : Loc.T("남김 (직접 고름)");
-    /// <summary>분류 이름 (이름 낱말 때문에 올라간 분류는 표시를 붙임 — 까닭은 도움말에)</summary>
-    public string ClassText => (Item.Book.UncensoredTag != null || Item.Book.TranslatedTag != null ? "🏷 " : "") + BookClasses.Name(Item.Book.Class);
+    /// <summary>분류 이름 (NekoManga 결과·이름 낱말 때문에 올라간 분류는 표시를 붙임 — 까닭은 도움말에)</summary>
+    public string ClassText =>
+        (Artist?.Item.Kind == ShelfKind.Result ? "🐱 " : Item.Book.UncensoredTag != null || Item.Book.TranslatedTag != null ? "🏷 " : "") + BookClasses.Name(Item.Book.Class);
     /// <summary>분류 칸의 도움말: 분류의 전체 이름과 그 분류가 된 까닭</summary>
-    public string ClassTip => BookClasses.Name(Item.Book.Class) + "\n" + Describe.ClassReason(Item.Book);
+    public string ClassTip => BookClasses.Name(Item.Book.Class) + "\n"
+        + (Artist?.Item.Kind == ShelfKind.Result ? Loc.T("NekoManga 번역 결과다냥 (무검열인지는 원본을 따른다냥)") : Describe.ClassReason(Item.Book));
     public string Name => Item.Book.Name;
     public string Path => Item.Book.Path;
     public int Pages => Item.Book.Pages.Count;
     public string MatchText => Item.Keeper != null && Item.Match != null ? $"{Item.Match.Matched}/{Pages}" : "";
     public string SizeText => Describe.Bytes(Item.Book.Bytes);
-    public string Status => Note ?? Describe.Reason(Item);
+    public string Status => Note ?? (Artist != null ? Describe.Reason(Artist) : Describe.Reason(Item));
 
     /// <summary>정리의 결과를 적음</summary>
     /// <param name="error">못 옮긴 까닭 (옮겼으면 null)</param>

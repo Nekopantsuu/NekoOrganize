@@ -67,6 +67,20 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public void Defaults_ArtistMode_IsOffAndFolderNamesMatchTheLibrary()
+    {
+        // 작가 폴더 방식은 시험 중이라 기본 끔 — 끈 동안은 지금 동작이 그대로다
+        var s = new AppSettings();
+
+        Assert.False(s.UseArtistMode);
+        Assert.True(s.CollectTrainingPairs);
+        Assert.Equal("", s.ArtistRoots);
+        Assert.Equal("미번역", s.ArtistRawNames);
+        Assert.Equal("번역, 번역완, 번역완료", s.ArtistTranslatedNames);
+        Assert.Equal("무검열, 무삭제, 무수정", s.ArtistUncensoredNames);
+    }
+
+    [Fact]
     public void NameTagsFrom_SwitchedOff_UsesTheFolderClassOnly()
     {
         var tags = NameTags.From(new AppSettings { UseNameTags = false });
@@ -117,6 +131,16 @@ public class AppSettingsTests
         var s = LoadJson(t, "{\"LibraryFolders\": \"Censored|D:\\\\a\\nraw|D:\\\\만화\\\\원본\\\\\\nUncensored|\\nTranslated|E:/번역\"}");
 
         Assert.Equal("Raw|D:\\만화\\원본\nTranslated|E:\\번역", s.LibraryFolders);
+    }
+
+    [Fact]
+    public void Load_ArtistRoots_DropsBlankAndDuplicateLines_AndTidiesTheRest()
+    {
+        using var t = new TempDir();
+
+        var s = LoadJson(t, JsonSerializer.Serialize(new { ArtistRoots = " D:/만화/ \n\nE:\\받은\\\nd:\\만화" }));
+
+        Assert.Equal("D:\\만화\nE:\\받은", s.ArtistRoots);
     }
 
     [Fact]

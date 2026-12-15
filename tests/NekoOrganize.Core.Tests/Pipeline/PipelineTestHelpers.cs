@@ -48,6 +48,20 @@ internal static class PipelineTestHelpers
     public static string MakeFakeBook(string folder, int first, int count) =>
         MakeFakeBook(folder, [.. Enumerable.Range(first, count)]);
 
+    /// <summary>NekoManga 결과 폴더를 흉내 낸다: 쪽 p{id}.png와 .neko\p{id}.owner(원본 p{id}.jpg의 전체 경로·크기, 해시 없음) — FakeHash와 짝이다.</summary>
+    public static string MakeFakeResult(string sourceFolder, string resultFolder, params int[] ids)
+    {
+        LibraryTestHelpers.MakeBook(resultFolder, [.. ids.Select(id => $"p{id}.png")]);
+        Directory.CreateDirectory(Path.Combine(resultFolder, ".neko"));
+        foreach (int id in ids)
+        {
+            var source = Path.Combine(sourceFolder, $"p{id}.jpg");
+            File.WriteAllText(Path.Combine(resultFolder, ".neko", $"p{id}.owner"),
+                System.Text.Json.JsonSerializer.Serialize(new { Source = source, SrcLen = new FileInfo(source).Length }));
+        }
+        return resultFolder;
+    }
+
     /// <summary>진짜 그림 파일로 작품 폴더를 쓴다: 쪽마다 합성 쪽을 그리고 edit로 손본 뒤 그 확장자로 저장한다.</summary>
     public static string WriteWork(string folder, IEnumerable<int> arts, string ext = ".png", int text = 1, bool verticalText = true, Func<Mat, int, Mat>? edit = null)
     {

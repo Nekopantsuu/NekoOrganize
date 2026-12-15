@@ -3,10 +3,11 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using NekoOrganize.Core;
+using NekoOrganize.Core.Library;
 
 namespace NekoOrganize.App;
 
-/// <summary>설정 창: 이름 낱말·판정 비율([저장]으로 적음), 화면 언어·테마(고르는 즉시 적용), 정보</summary>
+/// <summary>설정 창: 이름 낱말·판정 비율·작가 폴더 방식([저장]으로 적음), 화면 언어·테마(고르는 즉시 적용), 정보</summary>
 public partial class SettingsWindow
 {
     public SettingsWindow()
@@ -22,6 +23,11 @@ public partial class SettingsWindow
         TxtTagsIgnore.Text = s.TagsIgnore;
         SldShared.Value = s.MinSharedPercent;
         TxtSharedValue.Text = $"{s.MinSharedPercent}%";
+        SwArtistMode.IsChecked = s.UseArtistMode;
+        TxtArtistRaw.Text = s.ArtistRawNames;
+        TxtArtistTranslated.Text = s.ArtistTranslatedNames;
+        TxtArtistUncensored.Text = s.ArtistUncensoredNames;
+        SwTrainingPairs.IsChecked = s.CollectTrainingPairs;
         UiText.FillLanguagePicker(CmbUiLanguage);
         (s.Theme == "Dark" ? RbThemeDark : RbThemeLight).IsChecked = true;
         TxtAboutVersion.Text = Loc.F($"버전 v{new UpdateService().CurrentVersion}");
@@ -31,12 +37,23 @@ public partial class SettingsWindow
     /// <returns>저장됐으면 true (못 쓰면 아래 줄에 까닭을 적고 false)</returns>
     private bool Save()
     {
+        // 판 폴더 이름 칸이 쓸 수 없으면 저장하지 않고 까닭을 알림 (빈 칸·특수 폴더 이름·두 칸에 같은 낱말)
+        if (ArtistNames.Problem(TxtArtistRaw.Text, TxtArtistTranslated.Text, TxtArtistUncensored.Text) is { } problem)
+        {
+            TxtNote.Text = problem;
+            return false;
+        }
         var s = App.Settings;
         s.UseNameTags = SwNameTags.IsChecked == true;
         s.TagsUncensored = TxtTagsUncensored.Text.Trim();
         s.TagsTranslated = TxtTagsTranslated.Text.Trim();
         s.TagsIgnore = TxtTagsIgnore.Text.Trim();
         s.MinSharedPercent = Math.Clamp((int)Math.Round(SldShared.Value), 50, 100);
+        s.UseArtistMode = SwArtistMode.IsChecked == true;
+        s.ArtistRawNames = TxtArtistRaw.Text.Trim();
+        s.ArtistTranslatedNames = TxtArtistTranslated.Text.Trim();
+        s.ArtistUncensoredNames = TxtArtistUncensored.Text.Trim();
+        s.CollectTrainingPairs = SwTrainingPairs.IsChecked == true;
         try
         {
             s.Save();
@@ -65,6 +82,16 @@ public partial class SettingsWindow
         TxtTagsUncensored.Text = defaults.TagsUncensored;
         TxtTagsTranslated.Text = defaults.TagsTranslated;
         TxtTagsIgnore.Text = defaults.TagsIgnore;
+    }
+
+
+    /// <summary>[기본 이름으로 되돌리기] 단추: 판 폴더 이름 세 칸을 기본값으로 채움 (저장은 [저장]을 눌러야)</summary>
+    private void BtnDefaultArtistNames_Click(object sender, RoutedEventArgs e)
+    {
+        var defaults = new AppSettings();
+        TxtArtistRaw.Text = defaults.ArtistRawNames;
+        TxtArtistTranslated.Text = defaults.ArtistTranslatedNames;
+        TxtArtistUncensored.Text = defaults.ArtistUncensoredNames;
     }
 
     /// <summary>같은 쪽 비율을 끌면 옆의 숫자를 맞춤</summary>

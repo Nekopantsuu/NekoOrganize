@@ -274,4 +274,43 @@ public class DedupePlannerTests
         Assert.ThrowsAny<OperationCanceledException>(() =>
             DedupePlanner.Plan([Print("a", BookClass.Raw, Pictures(1..13)), Print("b", BookClass.Raw, Pictures(1..13))], 90, cts.Token));
     }
+
+
+    [Fact]
+    public void Cluster_EveryReadableBookIsInExactlyOneGroup_SingletonsIncluded()
+    {
+        var a = Print("a", BookClass.Raw, Pictures(1..6));
+        var b = Print("b", BookClass.Translated, Pictures(1..6));
+        var c = Print("c", BookClass.Raw, Pictures(20..25));
+        var d = new BookPrint(new Book(@"R:\lib\d", @"R:\lib", BookClass.Raw, null, null, [new BookPage("001.jpg", 1000, 0), new BookPage("002.jpg", 1000, 0), new BookPage("003.jpg", 1000, 0), new BookPage("004.jpg", 1000, 0)]),
+            [Picture(40), null, Picture(41), Picture(42)]);   // 못 읽은 쪽이 있음
+
+        var clusters = DedupePlanner.Cluster([d, c, b, a], 90);
+
+        Assert.Equal(["a", "b", "c"], clusters.Books.Select(p => p.Book.Name));
+        Assert.Equal(clusters.Books.Count, clusters.Groups.Sum(g => g.Count));
+        Assert.Equal(clusters.Books.Count, clusters.Groups.SelectMany(g => g).Distinct().Count());
+        Assert.Contains(clusters.Groups, g => g.Count == 2 && g.Contains(0) && g.Contains(1));
+        Assert.Contains(clusters.Groups, g => g.Count == 1 && g[0] == 2);
+        Assert.Equal("d", Assert.Single(clusters.Skipped).Book.Name);
+        Assert.True(clusters.Holds(0, 1));
+        Assert.False(clusters.Holds(0, 2));   // 맞댄 적 없음
+    }
+
+    [Fact]
+    public void Cluster_LinkedBooks_AreGroupedEvenWithoutSharedPages()
+    {
+        var a = Print("a", BookClass.Raw, Pictures(1..6));
+        var b = Print("b", BookClass.Raw, Pictures(30..35));
+
+        var apart = DedupePlanner.Cluster([a, b], 90);
+        var linked = DedupePlanner.Cluster([a, b], 90, [(a.Book, b.Book)]);
+
+        Assert.Equal(2, apart.Groups.Count);
+        var group = Assert.Single(linked.Groups);
+        Assert.Equal([0, 1], group.Order());
+        Assert.True(linked.Relations.ContainsKey((0, 1)));
+        Assert.True(linked.Relations.ContainsKey((1, 0)));
+        Assert.False(linked.Holds(0, 1));   // 이어도 포함 판정은 그림대로
+    }
 }

@@ -61,6 +61,29 @@
                     </StackPanel>
                 </Border>
 
+                <Border Style="{StaticResource SideCard}">
+                    <StackPanel>
+                        <Border Style="{StaticResource SideCardHead}"><TextBlock Style="{StaticResource SideTitle}" Text="📚 작가 폴더 방식 (시험 중)"/></Border>
+                        <StackPanel Style="{StaticResource SideBody}">
+                            <ui:ToggleSwitch x:Name="SwArtistMode" Content="작가 폴더 방식을 쓴다냥" Foreground="{DynamicResource NekoText}"/>
+                            <TextBlock Style="{StaticResource HintText}" Margin="0,6,0,0"
+                                       Text="모음 폴더 아래 작가 폴더마다 가장 좋은 판을 완료 폴더에 모으고, 밀려난 판은 중복 폴더로 옮긴다냥. 지우지는 않는다냥. 켜면 메인 창에 모음 폴더 카드가 나온다냥."/>
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="미번역 폴더 이름" Margin="0,10,0,2"/>
+                            <ui:TextBox x:Name="TxtArtistRaw"/>
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="번역 폴더 이름" Margin="0,8,0,2"/>
+                            <ui:TextBox x:Name="TxtArtistTranslated"/>
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="무검열 폴더 이름" Margin="0,8,0,2"/>
+                            <ui:TextBox x:Name="TxtArtistUncensored"/>
+                            <TextBlock Style="{StaticResource HintText}" Margin="0,4,0,0"
+                                       Text="작가 폴더 바로 아래 폴더의 이름 전체가 같아야 그 판으로 본다냥. 쉼표로 가른다냥."/>
+                            <ui:Button x:Name="BtnDefaultArtistNames" Content="기본 이름으로 되돌리기" Click="BtnDefaultArtistNames_Click" Padding="12,4" Margin="0,8,0,8"/>
+                            <ui:ToggleSwitch x:Name="SwTrainingPairs" Content="무검열·검열 짝을 학습 폴더에 모은다냥" Foreground="{DynamicResource NekoText}"/>
+                            <TextBlock Style="{StaticResource HintText}" Margin="0,6,0,4"
+                                       Text="같은 작품의 무검열판과 검열판을 중복 대신 학습 폴더로 옮기고, 쪽 짝을 pairs.json에 적는다냥 (NekoManga 검열 제거 학습용)."/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
                 <UniformGrid Columns="2" Rows="1">
                     <Border Style="{StaticResource SideCard}" Margin="0,0,5,10">
                         <StackPanel>

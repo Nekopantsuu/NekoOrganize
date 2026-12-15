@@ -38,8 +38,13 @@ public partial class MainWindow
         var book = row.Item.Book;
         var keeper = row.Item.Keeper;
         TxtPreviewTitle.Text = row.Name;
-        TxtPreviewLeft.Text = row.IsRemove ? Loc.F($"치울 작품 · {book.Name}") : Loc.F($"남길 작품 · {book.Name}");
-        TxtPreviewRight.Text = keeper == null ? "" : row.IsRemove ? Loc.F($"남길 작품 · {keeper.Name}") : Loc.F($"견준 작품 · {keeper.Name}");
+        // 작가 폴더 방식: 옮길 판(중복·학습) · 완료로 갈 판 · 그대로 둘 판과 그 근거가 된 남는 판
+        TxtPreviewLeft.Text = row.Artist is { } line
+            ? line.Leaves ? Loc.F($"옮길 판 · {book.Name}") : line.Action == ArtistAction.ToDone ? Loc.F($"완료로 갈 판 · {book.Name}") : Loc.F($"그대로 둘 판 · {book.Name}")
+            : row.IsRemove ? Loc.F($"치울 작품 · {book.Name}") : Loc.F($"남길 작품 · {book.Name}");
+        TxtPreviewRight.Text = keeper == null ? ""
+            : row.Artist != null ? Loc.F($"남는 판 · {keeper.Name}")
+            : row.IsRemove ? Loc.F($"남길 작품 · {keeper.Name}") : Loc.F($"견준 작품 · {keeper.Name}");
 
         // 이 작품에만 있는 쪽(오른쪽에 짝이 없음)과 짝이 된 쪽을 섞어 보임
         var samples = PreviewPicker.Pick(row.Item, PreviewSamples);

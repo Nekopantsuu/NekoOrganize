@@ -287,6 +287,39 @@ public class HoldFolderTests
     }
 
     [Fact]
+    public void RecordFileWithAnEmptyEntry_IsBroken_SetAside_NotOverwritten()
+    {
+        // 손으로 고쳐 빈 칸이 생긴 기록도 깨진 것 — 그대로 덧붙이면 읽는 쪽이 빈 줄에 걸림
+        using var t = new TempDir();
+        var runDir = t.At("lib", "_nekoorg", "20261209-102030");
+        Directory.CreateDirectory(runDir);
+        File.WriteAllText(Path.Combine(runDir, HoldFolder.RecordFile), "[null]");
+        var record = new MoveRecord(@"D:\b", @"D:\_nekoorg\x\b", @"D:\k", 3, "Folder", Now.ToString("o"));
+
+        HoldFolder.AppendRecord(runDir, record);
+
+        Assert.Equal([record], HoldFolder.ReadRecords(runDir));
+        Assert.Equal("[null]", File.ReadAllText(Assert.Single(Directory.GetFiles(runDir, HoldFolder.RecordFile + ".broken-*"))));
+    }
+
+    [Fact]
+    public void RecordFileLockedByAnotherProgram_Throws_AndKeepsTheRecord()
+    {
+        // 동기화·백신이 잠깐 쥔 것은 깨진 것이 아님 (읽기는 막고 이름 바꾸기는 열어 둔 잠금)
+        using var t = new TempDir();
+        var runDir = t.At("lib", "_nekoorg", "20261209-102030");
+        var first = new MoveRecord(@"D:\a", @"D:\_nekoorg\x\a", @"D:\k", 3, "Folder", Now.ToString("o"));
+        HoldFolder.AppendRecord(runDir, first);
+        var path = Path.Combine(runDir, HoldFolder.RecordFile);
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Delete))
+            Assert.ThrowsAny<IOException>(() => HoldFolder.AppendRecord(runDir, first with { From = @"D:\b" }));
+
+        Assert.Empty(Directory.GetFiles(runDir, HoldFolder.RecordFile + ".broken-*"));
+        Assert.Equal([first], HoldFolder.ReadRecords(runDir));
+    }
+
+    [Fact]
     public void BrokenRecordFile_IsSetAside_NotOverwritten()
     {
         // 깨진 기록을 빈 목록으로 읽고 덮어쓰면 앞서 옮긴 것의 기록이 사라진다
@@ -301,6 +334,46 @@ public class HoldFolderTests
         Assert.Equal([record], HoldFolder.ReadRecords(runDir));
         var aside = Assert.Single(Directory.GetFiles(runDir, HoldFolder.RecordFile + ".broken-*"));
         Assert.Contains("D:\\\\a", File.ReadAllText(aside));
+    }
+
+    [Fact]
+    public void WholeFolderMove_LongSidecarPath_CountsTowardTheLimit()
+    {
+        // 폴더째 옮기면 사이드카(.neko\…)도 같이 감 — 쪽 이름만 보면 사이드카 경로가 260자를 넘어 열지 못하게 됨
+        using var t = new TempDir();
+        var folder = MakeBook(t.At("lib", "작품"), "001.jpg", "002.jpg");
+        int s = folder.Length;
+        MakeBook(Path.Combine(folder, ".neko"), new string('n', 248 - s - ".png".Length) + ".png");   // 원래 자리에서 255자
+        var (book, keeper, _) = Setup(t, folder);
+        var hold = t.At("h");
+        var target = hold + "\\" + new string('t', s + 5 - hold.Length - 1);   // 원래 자리보다 5자 긺 → 사이드카가 260자
+
+        var error = Assert.ThrowsAny<IOException>(() => HoldFolder.MoveTo(book, keeper, target, Now));
+
+        Assert.Contains("260", error.Message);
+        Assert.True(Directory.Exists(Path.Combine(folder, ".neko")));
+        Assert.False(Directory.Exists(target));
+    }
+
+    [Fact]
+    public void PageHeldForAMoment_IsTriedAgain_AndMoves()
+    {
+        // 동기화·백신이 잠깐 쥔 쪽(공유 위반)은 잠시 뒤 다시 해 봄 — 한 번 막혔다고 되돌리지 않음
+        using var t = new TempDir();
+        var folder = MakeBook(t.At("lib", "제목"), "001.jpg", "002.jpg", "info.txt");   // 딸린 파일이 있어 쪽만 옮김
+        var (book, keeper, runDir) = Setup(t, folder);
+        int calls = 0;
+        void Mover(string from, string to)
+        {
+            if (calls++ == 0) throw new IOException("다른 프로그램이 쥐고 있음", unchecked((int)0x80070020));
+            File.Move(from, to);
+        }
+
+        var record = HoldFolder.Move(book, keeper, runDir, Now, null, Mover);
+
+        Assert.Equal(HoldFolder.ModeFiles, record.Mode);
+        Assert.Equal(["001.jpg", "002.jpg"], FilesUnder(record.To));
+        Assert.Equal(["info.txt"], FilesUnder(folder));
     }
 
     [Fact]
@@ -335,5 +408,21 @@ public class HoldFolderTests
 
         Assert.False(Directory.Exists(deep));
         Assert.Equal(2, Directory.GetFiles(HoldFolder.TargetFor(book, runDir)).Length);
+    }
+
+
+    [Fact]
+    public void MoveTo_ExplicitTarget_MovesTheWholeFolder_AndRecordsFromTo()
+    {
+        using var t = new TempDir();
+        var folder = MakeBook(t.At("lib", "작품"), 3);
+        var book = Scan(t.At("lib")).BookAt(folder);
+        var target = t.At("작가", "완료", "작품");
+
+        var record = HoldFolder.MoveTo(book, null, target, Now);
+
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal(["001.jpg", "002.jpg", "003.jpg"], Directory.GetFiles(target).Select(Path.GetFileName));
+        Assert.Equal((folder, target, "", 3, HoldFolder.ModeFolder), (record.From, record.To, record.Keeper, record.Pages, record.Mode));
     }
 }

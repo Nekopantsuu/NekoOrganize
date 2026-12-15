@@ -19,6 +19,20 @@ public class AppSettings
     /// <summary>이름에서 먼저 지우는 낱말 ("미번역"의 "번역", "미식자"의 "식자"에 안 걸리게)</summary>
     public string TagsIgnore { get; set; } = "미번역, 미식자, 식자 전, 식자전, untranslated";   // loc:none
 
+    // ── 작가 폴더 방식 (시험 중) ──────────────────────────────
+    /// <summary>작가 폴더 방식을 씀 (시험 중). 끄면 라이브러리 폴더 방식 그대로</summary>
+    public bool UseArtistMode { get; set; } = false;
+    /// <summary>작가 폴더들이 든 모음 폴더. 한 줄에 하나 (ArtistLibrary.ParseRoots)</summary>
+    public string ArtistRoots { get; set; } = "";
+    /// <summary>미번역 판 폴더의 이름 (쉼표로 가름, 대소문자 무시)</summary>
+    public string ArtistRawNames { get; set; } = "미번역";   // loc:none
+    /// <summary>번역 판 폴더의 이름 (쉼표로 가름, 대소문자 무시)</summary>
+    public string ArtistTranslatedNames { get; set; } = "번역, 번역완, 번역완료";   // loc:none
+    /// <summary>무검열 판 폴더의 이름 (쉼표로 가름, 대소문자 무시)</summary>
+    public string ArtistUncensoredNames { get; set; } = "무검열, 무삭제, 무수정";   // loc:none
+    /// <summary>무검열·검열 짝을 학습 폴더에 모음 (작가 폴더 방식 안에서만. 끄면 그 판들은 중복 폴더로 감)</summary>
+    public bool CollectTrainingPairs { get; set; } = true;
+
     // ── 판정 ──────────────────────────────────────────────────
     /// <summary>치울 작품의 쪽 가운데 남길 작품에 있어야 하는 비율 (%, 50~100)</summary>
     /// <remarks>낮추면 더 많이 치워짐. 식자 크레딧·광고처럼 한쪽에만 있는 쪽을 봐주는 여유</remarks>
@@ -151,6 +165,7 @@ public class AppSettings
                      .Where(p => p.PropertyType == typeof(string) && p.CanWrite && p.GetIndexParameters().Length == 0))
             if (p.GetValue(this) == null) p.SetValue(this, "");
         LibraryFolders = Library.LibraryFolder.Format(Library.LibraryFolder.Parse(LibraryFolders));   // 못 믿을 줄은 버리고 경로를 다듬음
+        ArtistRoots = Library.ArtistLibrary.FormatRoots(Library.ArtistLibrary.ParseRoots(ArtistRoots));   // 경로를 다듬고 빈 줄·겹친 줄은 버림
         MinSharedPercent = Math.Clamp(MinSharedPercent, 50, 100);
         if (Theme is not ("Light" or "Dark")) Theme = "Light";
         if (UiLanguage is not ("ko" or "en" or "ja")) UiLanguage = "";   // 모르는 값 = 안 고름 (Windows 언어를 따름)
