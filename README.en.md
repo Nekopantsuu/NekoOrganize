@@ -49,6 +49,17 @@ If you keep each artist in a folder split into `미번역` (untranslated) · `�
 - Uncensored and censored copies of the same work are collected in a `학습` (Training) folder, with the page pairs written to `pairs.json` (you can turn this off in Settings).
 - Change the version folder names (such as `번역완` or `무삭제`) in Settings.
 
+### Sort by language (experimental)
+
+To tell translated works apart without opening the pictures, turn on **⚙ Settings → 🌐 Sort by language**. It works only while artist folder mode is on, and it is off by default.
+
+- **[🌐 Sort by language]** reads the speech bubbles on a few pages of every work in the `미번역` · `번역` folders. Sound effects are not read.
+- Works read as Korean are listed to go to the `번역` folder, other languages to `미번역\일본어` (Japanese) · `미번역\중국어` (Chinese) · `미번역\영어` (English).
+- Nothing moves until you check the list and press **[🌐 Sort by language]** in the bottom bar. Nothing is deleted or overwritten.
+- Works with too little or mixed text are marked "check needed" and are not moved.
+- The `무검열` folder and works tied to a NekoManga result are left alone.
+- The first use downloads the text-reading models (about 450MB). Each work takes a few seconds.
+
 ## Good to know
 
 - One manga is **a folder with the page images directly inside** (jpg, png, webp, bmp, gif …). Archives are not handled yet.
