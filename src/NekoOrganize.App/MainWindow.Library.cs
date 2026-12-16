@@ -11,11 +11,7 @@ namespace NekoOrganize.App;
 
 /// <summary>분류 카드의 폴더 한 줄</summary>
 /// <param name="Path">폴더의 전체 경로</param>
-public sealed record FolderItem(string Path)
-{
-    /// <summary>카드에 보일 글 (긴 경로는 끝쪽 조각만)</summary>
-    public string Display => Describe.ShortPath(Path);
-}
+public sealed record FolderItem(string Path);
 
 public partial class MainWindow
 {

@@ -11,15 +11,43 @@
         Background="{DynamicResource NekoBg}">
     <ui:FluentWindow.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
-        <!-- 분류 카드의 폴더 줄: 긴 경로는 끝쪽 조각만 보이고 도움말로 전체를 보임 (FolderItem) -->
+        <!-- 분류 카드의 폴더 줄: 경로 전체를 보임 — 길면 줄을 바꿈 (FolderItem) -->
         <DataTemplate x:Key="FolderLine">
-            <TextBlock Text="{Binding Display}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis" FontSize="12"
+            <TextBlock Text="{Binding Path}" ToolTip="{Binding Path}" TextWrapping="Wrap" FontSize="12"
                        Foreground="{DynamicResource NekoText}"/>
         </DataTemplate>
+        <!-- 폴더 줄의 틀: 기본 틀은 고른 줄을 강조색(밝은 테마에서 검정)으로 칠해 글이 안 보임 → 결과 목록처럼 옅은 띠만 -->
+        <Style x:Key="FolderRow" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource NekoText}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="4,3"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#18808080"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#38808080"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="FolderList" TargetType="ListBox">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Height" Value="62"/>
+            <Setter Property="MinHeight" Value="62"/>
+            <Setter Property="MaxHeight" Value="132"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource FolderRow}"/>
             <Setter Property="Margin" Value="0,6,0,0"/>
             <Setter Property="SelectionMode" Value="Extended"/>
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>

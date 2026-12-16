@@ -100,8 +100,8 @@ public sealed class SkipRow
     /// <summary>판정하지 않은 까닭을 짓는 함수 (언어가 바뀌면 다시 부름)</summary>
     public required Func<string> Why { get; init; }
     public string Name => System.IO.Path.GetFileName(Path) is { Length: > 0 } name ? name : Path;
-    /// <summary>목록에 보일 자리 (긴 경로는 끝쪽 조각만, 전체는 도움말로)</summary>
-    public string Place => Describe.ShortPath(Path, 56);
+    /// <summary>목록에 보일 자리 (전체 경로 — 그 열이 남는 너비를 채움)</summary>
+    public string Place => Path;
     public string Reason => Why();
 }
 
