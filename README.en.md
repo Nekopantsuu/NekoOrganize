@@ -62,6 +62,7 @@ To tell translated works apart without opening the pictures, turn on **⚙ Setti
 
 ## Good to know
 
+- After checking the holding folders you can delete them all with **[🗑 Empty holding folders]**. This is a permanent delete that skips the Recycle Bin (the button is not shown in artist folder mode). To delete right away every time instead of holding, turn on **⚙ Settings → 🗑 Removed books**. It is off by default.
 - One manga is **a folder with the page images directly inside** (jpg, png, webp, bmp, gif …). Archives are not handled yet.
 - **Editions that differ only in part of each page** (a general and an adult edition, variants that differ only in clothes or expressions) can be treated as the same book, and one of them removed. Check the preview before you empty the holding folder.
 - When more than 3 pages exist only in the book to be removed, the row is marked **Needs review** and left unchecked. Look at the preview and decide yourself.
