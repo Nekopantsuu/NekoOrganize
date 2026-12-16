@@ -60,9 +60,15 @@ public partial class MainWindow
         if (todo.Count == 0) { TxtStatus.Text = _artistPlan != null ? Loc.T("옮길 작품이 없다냥") : Loc.T("치울 작품이 없다냥"); return; }
         if (_artistPlan != null) { await ApplyArtistRowsAsync(_artistPlan, todo); return; }
         var size = Describe.Bytes(todo.Sum(r => r.Item.Book.Bytes));
-        var answer = MessageBox.Show(this,
-            Loc.F($"작품 {todo.Count}편 ({size})을 보관 폴더로 옮길까냥?\n\n지우지 않고 라이브러리 폴더 안의 {BookScanner.HoldFolderName} 폴더로 옮긴다냥.\n확인한 뒤 그 폴더를 직접 비우면 된다냥."),
-            Loc.T("중복 정리"), MessageBoxButton.YesNo, MessageBoxImage.Question);
+        // 설정에서 "바로 지우기"를 켰으면 보관 폴더를 거친 뒤 이번에 옮긴 것을 영구 삭제함 (되살릴 수 없어 기본 단추는 [아니요])
+        bool deleteNow = App.Settings.DeleteRemovedBooks;
+        var answer = deleteNow
+            ? MessageBox.Show(this,
+                Loc.F($"작품 {todo.Count}편 ({size})을 영구 삭제할까냥?\n\n설정에서 '보관하지 않고 바로 지운다'를 켜 두었다냥.\n휴지통으로 가지 않아 되살릴 수 없다냥."),
+                Loc.T("중복 정리"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+            : MessageBox.Show(this,
+                Loc.F($"작품 {todo.Count}편 ({size})을 보관 폴더로 옮길까냥?\n\n지우지 않고 라이브러리 폴더 안의 {BookScanner.HoldFolderName} 폴더로 옮긴다냥.\n확인한 뒤 그 폴더를 직접 비우면 된다냥."),
+                Loc.T("중복 정리"), MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes) { TxtStatus.Text = Loc.T("그대로 두었다냥"); return; }
 
         var plan = _plan!;
@@ -89,7 +95,19 @@ public partial class MainWindow
             await FlushProgressAsync();
             _job = null;
             _lastRunDirs = [.. result.RunDirs];
-            TxtStatus.Text = result.Failed == 0
+            if (deleteNow && result.Moved > 0)
+            {
+                // 옮기기까지 끝난 것(남길 작품이 그대로인지 본 것)만 지움
+                TxtStatus.Text = Loc.T("치운 작품을 지우는 중이다냥…");
+                var (_, undeleted) = await Task.Run(() => HoldFolder.DeleteRuns(result.RunDirs, CancellationToken.None));
+                if (undeleted.Count == 0) _lastRunDirs = [];
+                TxtStatus.Text = undeleted.Count > 0
+                    ? Loc.F($"{result.Moved}편을 치웠지만 일부는 지우지 못해 보관 폴더에 남았다냥 — {undeleted[0]}")
+                    : result.Failed == 0
+                        ? Loc.F($"{result.Moved}편을 영구 삭제했다냥")
+                        : Loc.F($"{result.Moved}편을 영구 삭제하고 {result.Failed}편은 옮기지 못했다냥 — 목록의 까닭을 봐 줘냥");
+            }
+            else TxtStatus.Text = result.Failed == 0
                 ? Loc.F($"{result.Moved}편을 보관 폴더로 옮겼다냥 ♪ [📂 보관 폴더]에서 확인하고 직접 비우면 된다냥")
                 : Loc.F($"{result.Moved}편을 옮기고 {result.Failed}편은 옮기지 못했다냥 — 목록의 까닭을 봐 줘냥");
         }
@@ -210,6 +228,44 @@ public partial class MainWindow
             menu.Items.Add(item);
         }
         menu.IsOpen = true;
+    }
+
+    /// <summary>[보관 폴더 비우기] 단추: 라이브러리 폴더들의 보관 폴더에 든 양을 알리고 물은 뒤 영구 삭제함 (기존 방식에서만)</summary>
+    private async void BtnEmptyHold_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cts != null || App.Settings.UseArtistMode) return;
+        if (_updating) { TxtStatus.Text = Loc.T("업데이트를 받는 중이다냥 — 곧 앱이 다시 시작된다냥"); return; }
+        var folders = LibraryFolder.Parse(App.Settings.LibraryFolders).Select(f => f.Path).ToList();
+        var job = BeginJob();
+        var token = _cts!.Token;
+        try
+        {
+            TxtStatus.Text = Loc.T("보관 폴더를 살펴보는 중이다냥…");
+            var usage = await Task.Run(() => HoldFolder.Usage(folders));
+            if (usage.Folders == 0) { TxtStatus.Text = Loc.T("비울 보관 폴더가 없다냥"); return; }
+            var places = string.Join("\n", folders.Select(HoldFolder.RootOf).Where(Directory.Exists));
+            // 되살릴 수 없는 일이라 기본 단추는 [아니요]
+            var answer = MessageBox.Show(this,
+                Loc.F($"보관 폴더 {usage.Folders}곳의 파일 {usage.Files}개({Describe.Bytes(usage.Bytes)})를 영구 삭제할까냥?\n\n{places}\n\n휴지통으로 가지 않아 되살릴 수 없다냥. 라이브러리의 작품은 건드리지 않는다냥."),
+                Loc.T("보관 폴더 비우기"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) { TxtStatus.Text = Loc.T("그대로 두었다냥"); return; }
+            TxtStatus.Text = Loc.T("보관 폴더를 비우는 중이다냥…");
+            var (deleted, failed) = await Task.Run(() => HoldFolder.Empty(folders, token));
+            _lastRunDirs = [];
+            TxtStatus.Text = failed.Count == 0
+                ? Loc.F($"보관 폴더를 비웠다냥 — 파일 {deleted}개 ({Describe.Bytes(usage.Bytes)})")
+                : Loc.F($"파일 {deleted}개를 지우고 {failed.Count}개는 지우지 못했다냥 — {failed[0]}");
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            TxtStatus.Text = Loc.T("멈췄다냥 — 그때까지 지운 것은 되살릴 수 없다냥");
+        }
+        catch (Exception ex)
+        {
+            App.LogCrash("보관 폴더 비우기", ex);   // loc:none
+            TxtStatus.Text = Loc.F($"오류: {ex.Message}");
+        }
+        finally { EndJob(); }
     }
 
     /// <summary>[보관 폴더] 단추가 [보관 폴더] 찾기를 도는 중인지 (두 번 눌러도 한 번만)</summary>

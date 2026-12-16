@@ -16,7 +16,7 @@ public sealed record MoveRecord(string From, string To, string Keeper, int Pages
 /// 지우지 않고 옮김 (같은 드라이브라 이름 바꾸기로 끝나고, 원래의 상대 경로를 그대로 둬 되돌리기 쉬움).
 /// 작품 폴더에 쪽 말고 다른 것(다른 작품·딸린 파일·남길 작품·다른 라이브러리 폴더)이 있으면 쪽 파일만 옮김 (그것들이 딸려 가면 안 됨)
 /// </remarks>
-public static class HoldFolder
+public static partial class HoldFolder
 {
     /// <summary>기록 파일의 이름</summary>
     public const string RecordFile = "moved.json";

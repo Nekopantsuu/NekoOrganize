@@ -63,6 +63,17 @@
 
                 <Border Style="{StaticResource SideCard}">
                     <StackPanel>
+                        <Border Style="{StaticResource SideCardHead}"><TextBlock Style="{StaticResource SideTitle}" Text="🗑 치운 작품"/></Border>
+                        <StackPanel Style="{StaticResource SideBody}">
+                            <ui:ToggleSwitch x:Name="SwDeleteRemoved" Content="보관하지 않고 바로 지운다냥" Foreground="{DynamicResource NekoText}"/>
+                            <TextBlock Style="{StaticResource HintText}" Margin="0,6,0,4"
+                                       Text="켜면 [중복 정리]가 치운 작품을 보관 폴더에 두지 않고 영구 삭제한다냥. 휴지통으로 가지 않아 되살릴 수 없다냥. 끄면 보관 폴더로 옮기기만 하고, [보관 폴더 비우기]로 확인한 뒤 지울 수 있다냥. 작가 폴더 방식에는 해당하지 않는다냥."/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SideCard}">
+                    <StackPanel>
                         <Border Style="{StaticResource SideCardHead}"><TextBlock Style="{StaticResource SideTitle}" Text="📚 작가 폴더 방식 (시험 중)"/></Border>
                         <StackPanel Style="{StaticResource SideBody}">
                             <ui:ToggleSwitch x:Name="SwArtistMode" Content="작가 폴더 방식을 쓴다냥" Foreground="{DynamicResource NekoText}"/>

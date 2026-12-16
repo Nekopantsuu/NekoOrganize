@@ -81,6 +81,13 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public void Defaults_DeleteRemovedBooks_IsOff()
+    {
+        // 바로 지우기는 되살릴 수 없어 사용자가 켰을 때만
+        Assert.False(new AppSettings().DeleteRemovedBooks);
+    }
+
+    [Fact]
     public void Defaults_LanguageSort_IsOff_AndTheFolderNamesAreKorean()
     {
         // 언어로 나누기는 시험 중이라 기본 끔

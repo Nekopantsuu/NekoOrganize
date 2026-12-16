@@ -29,6 +29,8 @@ public partial class MainWindow
         bool artist = App.Settings.UseArtistMode;
         foreach (var card in CardsPane.Children.OfType<Border>())
             card.Visibility = ReferenceEquals(card, ArtistCard) == artist ? Visibility.Visible : Visibility.Collapsed;
+        // 비우기는 보관 폴더(_nekoorg)만 — 작가 폴더 방식의 완료·중복·학습은 지우는 대상이 아님
+        BtnEmptyHold.Visibility = artist ? Visibility.Collapsed : Visibility.Visible;
         // 그 속성에 글을 넣는 곳은 여기뿐 (언어가 바뀌면 UiText가 다시 지음)
         UiText.Bind(TxtHintTitle, TextBlock.TextProperty, () => artist
             ? Loc.T("모음 폴더 카드에 작가 폴더들이 든 폴더를 넣고 [중복 찾기]를 누르라냥")

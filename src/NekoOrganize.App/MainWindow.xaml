@@ -436,6 +436,8 @@
                     <ui:Button x:Name="BtnSettings" Content="⚙ 설정" Click="BtnSettings_Click" Padding="14,6"/>
                     <ui:Button x:Name="BtnHold" Content="📂 보관 폴더" Click="BtnHold_Click" Padding="14,6" Margin="8,0,0,0"
                                ToolTip="치운 작품을 옮겨 둔 폴더를 연다냥. 확인한 뒤 직접 비우면 된다냥"/>
+                    <ui:Button x:Name="BtnEmptyHold" Content="🗑 보관 폴더 비우기" Click="BtnEmptyHold_Click" Padding="14,6" Margin="8,0,0,0"
+                               ToolTip="보관 폴더에 옮겨 둔 작품을 영구 삭제한다냥. 되살릴 수 없으니 확인한 뒤에 누르라냥"/>
                     <ui:Button x:Name="BtnApply" Content="🧹 중복 정리" Click="BtnApply_Click" Padding="14,6" Margin="8,0,0,0"
                                Appearance="Caution" IsEnabled="False"
                                ToolTip="체크한 '치움' 작품을 보관 폴더로 옮긴다냥. 지우지는 않는다냥"/>

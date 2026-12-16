@@ -46,6 +46,10 @@ public class AppSettings
     /// <summary>미번역 아래 영어 작품 폴더의 이름</summary>
     public string LanguageEnglishName { get; set; } = "영어";   // loc:none
 
+    // ── 정리 ──────────────────────────────────────────────────
+    /// <summary>[중복 정리]가 치운 작품을 보관 폴더에 두지 않고 바로 영구 삭제함 (기존 방식에서만. 되살릴 수 없어 기본 끔)</summary>
+    public bool DeleteRemovedBooks { get; set; } = false;
+
     // ── 판정 ──────────────────────────────────────────────────
     /// <summary>치울 작품의 쪽 가운데 남길 작품에 있어야 하는 비율 (%, 50~100)</summary>
     /// <remarks>낮추면 더 많이 치워짐. 식자 크레딧·광고처럼 한쪽에만 있는 쪽을 봐주는 여유</remarks>

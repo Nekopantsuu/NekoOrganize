@@ -93,6 +93,7 @@ public partial class MainWindow
         BtnFind.IsEnabled = !busy;
         BtnStop.IsEnabled = busy;
         BtnSettings.IsEnabled = !busy;
+        BtnEmptyHold.IsEnabled = !busy;
         Bar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         if (busy) Bar.Value = 0;
         foreach (var row in _rows) row.Locked = busy;   // 도는 중에는 체크를 못 바꿈 (이미 넘긴 줄은 풀어도 옮겨짐)

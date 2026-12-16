@@ -23,6 +23,7 @@ public partial class SettingsWindow
         TxtTagsIgnore.Text = s.TagsIgnore;
         SldShared.Value = s.MinSharedPercent;
         TxtSharedValue.Text = $"{s.MinSharedPercent}%";
+        SwDeleteRemoved.IsChecked = s.DeleteRemovedBooks;
         SwArtistMode.IsChecked = s.UseArtistMode;
         TxtArtistRaw.Text = s.ArtistRawNames;
         TxtArtistTranslated.Text = s.ArtistTranslatedNames;
@@ -63,6 +64,7 @@ public partial class SettingsWindow
         s.TagsTranslated = TxtTagsTranslated.Text.Trim();
         s.TagsIgnore = TxtTagsIgnore.Text.Trim();
         s.MinSharedPercent = Math.Clamp((int)Math.Round(SldShared.Value), 50, 100);
+        s.DeleteRemovedBooks = SwDeleteRemoved.IsChecked == true;
         s.UseArtistMode = SwArtistMode.IsChecked == true;
         s.ArtistRawNames = TxtArtistRaw.Text.Trim();
         s.ArtistTranslatedNames = TxtArtistTranslated.Text.Trim();
