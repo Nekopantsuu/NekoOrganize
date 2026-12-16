@@ -74,10 +74,18 @@ public partial class PipelineRunner
     {
         var lines = new List<ArtistLine>();
         var go = new List<ArtistPlanItem>();
+        // 이 계획의 앞선 정리에서 이미 완료로 간 남길 판 (제자리에 없고 완료의 그 자리에 같은 쪽이 있음) → 완료의 것으로 봄
+        var settled = new Dictionary<ArtistPlanItem, Book>(ReferenceEqualityComparer.Instance);
+        foreach (var kept in todo.Select(i => KeeperOf(group, i)).OfType<ArtistPlanItem>().Distinct().Where(k => k.Action == ArtistAction.ToDone && !todo.Contains(k)))
+        {
+            var there = kept.Item.Book with { Path = ArtistTargets.DoneTarget(kept.Item), Root = Path.Combine(group.Artist, ArtistNames.DoneFolder) };
+            if (!Directory.Exists(kept.Item.Book.Path) && HoldFolder.Unchanged(there)) settled[kept] = there;
+        }
+        Book NowOf(ArtistPlanItem i) => settled.TryGetValue(i, out var there) ? there : i.Item.Book;
         foreach (var item in todo)
         {
             // 떠나는 판은 남길 판이 같이 완료로 가거나 이미 완료에 있을 때만 옮김 (완료에서 작품이 빠지거나 결과만 남아 원본을 잃지 않게)
-            if (KeeperOf(group, item) is { Action: ArtistAction.ToDone } keeper && !todo.Contains(keeper))
+            if (KeeperOf(group, item) is { Action: ArtistAction.ToDone } keeper && !todo.Contains(keeper) && !settled.ContainsKey(keeper))
                 lines.Add(new ArtistLine(item, Error: item.Item.Kind == ShelfKind.Waiting
                     ? Loc.T("번역 결과를 완료로 옮기지 않아서 원본도 그대로 뒀다냥")
                     : Loc.T("남길 판을 완료로 옮기지 않아서 이 판도 그대로 뒀다냥")));
@@ -86,8 +94,12 @@ public partial class PipelineRunner
         if (go.Count == 0) return InOrder(lines, todo);
         var keepers = go.Select(i => KeeperOf(group, i)).OfType<ArtistPlanItem>().Distinct().ToList();
         // 찾았을 때 그대로인지 (옮길 판·근거가 된 남는 판)
-        if (go.Concat(keepers).Any(i => !HoldFolder.Unchanged(i.Item.Book)))
+        if (go.Concat(keepers).Any(i => !HoldFolder.Unchanged(NowOf(i))))
             return InOrder([.. lines, .. go.Select(i => new ArtistLine(i, Error: Loc.T("찾은 뒤에 작품이 바뀌었다냥 — 다시 찾아 줘냥")))], todo);
+        // 찾은 뒤에 NekoManga가 번역을 시작한 작품(안에 결과 폴더가 생김)은 옮기지 않음
+        var known = group.Items.Select(i => i.Item.Book.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (go.Any(i => i.Item.Kind != ShelfKind.Result && NewResultInside(i.Item.Book.Path, known)))
+            return InOrder([.. lines, .. go.Select(i => new ArtistLine(i, Error: Loc.T("찾은 뒤에 NekoManga 결과가 생겼다냥 — 다시 찾아 줘냥")))], todo);
         // 떠날 판과 근거 판이 경로만 다른 같은 폴더면 아무것도 안 옮김 (정션·별칭으로 두 번 잡힌 것)
         if (go.Any(i => i.Keeper != null && FolderIdentity.Same(i.Item.Book.Path, i.Keeper.Path)))
             return InOrder([.. lines, .. go.Select(i => new ArtistLine(i, Error: Loc.T("남길 작품과 같은 폴더다냥 (경로만 다르다냥) — 옮기지 않는다냥")))], todo);
@@ -100,8 +112,14 @@ public partial class PipelineRunner
         var order = ArtistMoveOrder(go);
         // 완료를 떠나는 판의 자리는 이번에 먼저 비워짐
         var freed = order.Where(i => i.Item.Kind == ShelfKind.Done && i.Leaves).Select(i => i.Item.Book.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Dictionary<ArtistPlanItem, string> targets;
+        Dictionary<ArtistPlanItem, string> targets = [];
         string workDir;
+        // 줄의 근거 판이 지금 있는 자리 (이번에 먼저 옮겼으면 그 자리, 앞선 정리에서 완료로 갔으면 완료의 자리)
+        Book? KeeperNow(ArtistPlanItem item, IEnumerable<ArtistPlanItem> ahead)
+        {
+            var book = KeeperAt(item, ahead, targets);
+            return ReferenceEquals(book, item.Keeper) && KeeperOf(group, item) is { } line ? NowOf(line) : book;
+        }
         try
         {
             // 학습 작품 폴더는 학습으로 가는 줄이 있을 때만 (같은 이름의 다른 작품 폴더면 번호, 그 기록을 못 읽으면 이 묶음은 실패)
@@ -112,7 +130,7 @@ public partial class PipelineRunner
             // 옮기기 전에 자리를 다 짓고 확인 (완료 이름 겹침·그 자리에 파일·260자) → 걸리면 아무것도 안 옮김
             targets = TargetsOf(order, workDir, freed);
             for (int i = 0; i < order.Count; i++)
-                HoldFolder.Check(order[i].Item.Book, KeeperAt(order[i], order.Take(i), targets), targets[order[i]], keepInPlace, vacated: freed.Contains(targets[order[i]]));
+                HoldFolder.Check(order[i].Item.Book, KeeperNow(order[i], order.Take(i)), targets[order[i]], keepInPlace, vacated: freed.Contains(targets[order[i]]));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
@@ -125,7 +143,7 @@ public partial class PipelineRunner
             foreach (var item in order)
             {
                 // 근거 판이 이번에 먼저 옮겨졌으면 옮긴 자리로 알림 (원본 안의 결과가 빠진 뒤 원본을 폴더째 옮기게)
-                var keeper = KeeperAt(item, done.Select(d => d.Item), targets);
+                var keeper = KeeperNow(item, done.Select(d => d.Item));
                 done.Add((item, ArtistMoveOverride != null
                     ? ArtistMoveOverride(item.Item.Book, keeper, targets[item], now)
                     : HoldFolder.MoveTo(item.Item.Book, keeper, targets[item], now, keepInPlace)));
@@ -134,7 +152,7 @@ public partial class PipelineRunner
             foreach (var keeper in keepers)
             {
                 var record = done.FirstOrDefault(d => ReferenceEquals(d.Item, keeper)).Record;
-                if (!HoldFolder.Unchanged(record != null ? keeper.Item.Book with { Path = record.To } : keeper.Item.Book))
+                if (!HoldFolder.Unchanged(record != null ? keeper.Item.Book with { Path = record.To } : NowOf(keeper)))
                     throw new KeeperChangedException(Loc.T("옮기고 보니 남길 판이 바뀌었거나 없어졌다냥"));
             }
         }
@@ -224,6 +242,20 @@ public partial class PipelineRunner
         var target = ArtistTargets.DoneTarget(item.Item);
         if (taken(target)) throw new IOException(Loc.T("완료에 같은 이름이 이미 있다냥 — 덮지 않는다냥"));
         return target;
+    }
+
+    /// <summary>작품 폴더 안에 계획이 모르는 NekoManga 결과 폴더가 있는지 (이름이 _neko로 끝나거나 owner 기록이 있음 — 못 읽으면 있는 것으로 봄)</summary>
+    /// <param name="known">계획의 묶음에 든 작품 경로들 (이미 아는 결과)</param>
+    private static bool NewResultInside(string folder, HashSet<string> known)
+    {
+        try
+        {
+            var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            return Directory.EnumerateDirectories(folder, "*", options).Any(d =>
+                !known.Contains(d) && Path.GetFileName(d) != NekoResults.SidecarFolder
+                && (NekoResults.IsResultFolder(Path.GetFileName(d)) || NekoResults.HasOwners(d) != false));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return true; }
     }
 
     /// <summary>줄의 근거가 된 남는 판의 줄 (없으면 null)</summary>

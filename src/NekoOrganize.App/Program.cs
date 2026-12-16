@@ -37,6 +37,15 @@ public static class Program
             return;
         }
 
+        // 언어로 나누기의 찾기를 창 없이 돌림: NekoOrganize.exe --run-language <모음 폴더> … [--get-models] [--apply]
+        // 로그는 <첫 모음 폴더>.runlog.txt — 작품마다 문자별 글자 수·판정·걸린 시간. --get-models면 없는 모델을 받음. --apply면 확실한 줄을 묻지 않고 옮김
+        var languageIdx = Array.IndexOf(args, "--run-language");
+        if (languageIdx >= 0 && languageIdx + 1 < args.Length)
+        {
+            RunLanguageHeadless(args.Skip(languageIdx + 1).TakeWhile(a => !a.StartsWith("--")).ToList(), getModels: args.Contains("--get-models"), apply: args.Contains("--apply"));
+            return;
+        }
+
         // 두 작품 폴더를 쪽 단위로 견줌 (같은 작품인데 안 묶인 까닭을 수치로 봄): NekoOrganize.exe --compare <폴더 A> <폴더 B>
         // 결과는 <폴더 A>.compare.txt — 쪽 이름과 거리만 적음 (그림은 어디에도 내보내지 않음)
         var compareIdx = Array.IndexOf(args, "--compare");
@@ -171,6 +180,78 @@ public static class Program
             Line("RUN OK");
         }
         catch (Exception ex) { Line($"RUN FAIL: {ex}"); }
+    }
+
+    /// <summary>창 없이 언어로 나누기의 찾기를 돌리고 로그를 남김</summary>
+    /// <param name="rootArgs">모음 폴더 인자들</param>
+    /// <param name="getModels">true면 없는 모델 파일을 먼저 받음</param>
+    /// <param name="apply">true면 계획의 옮기는 줄을 묻지 않고 옮김 (확인 필요 줄은 옮기는 줄이 아님)</param>
+    private static void RunLanguageHeadless(List<string> rootArgs, bool getModels, bool apply)
+    {
+        var roots = rootArgs.Select(r => LibraryFolder.Normalize(Path.GetFullPath(r))).Where(r => r.Length > 0).ToList();
+        var logPath = (roots.Count > 0 ? roots[0] : Path.GetFullPath("nekoorganize")) + ".runlog.txt";
+        using var log = new StreamWriter(logPath, false, System.Text.Encoding.UTF8) { AutoFlush = true };
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        void Line(string text) { lock (log) log.WriteLine($"[{sw.Elapsed:mm\\:ss}] {text}"); }
+        try
+        {
+            if (roots.Count == 0) throw new ArgumentException("인자는 모음 폴더 경로들이다");
+            var dirs = NekoOrganize.Core.Runtime.ModelStore.Dirs();
+            var missing = NekoOrganize.Core.Runtime.ModelStore.Missing(NekoOrganize.Core.Runtime.ModelCatalog.Reading, dirs);
+            Line($"MODELS dirs {string.Join(" ; ", dirs)} | missing {missing.Count} ({missing.Sum(m => m.Bytes) / 1_000_000}MB): {string.Join(", ", missing.Select(m => m.Name))}");
+            if (missing.Count > 0 && getModels)
+            {
+                long lastMb = -100;
+                var installer = new NekoOrganize.Core.Runtime.ModelInstaller();
+                installer.InstallAsync(missing, AppSettings.ModelsDir, new ModelLine(p =>
+                {
+                    long mb = p.Done / 1_000_000;
+                    if (mb - lastMb >= 50 || p.Done == p.Total) { lastMb = p.Done == p.Total ? -100 : mb; Line($"GET {p.Name} {mb}/{p.Total / 1_000_000}MB"); }
+                }), CancellationToken.None).GetAwaiter().GetResult();
+            }
+            // 지금 설정에 모음 폴더만 인자로 바꿔 돎 (저장 안 함)
+            var settings = AppSettings.Load();
+            settings.ArtistRoots = ArtistLibrary.FormatRoots(roots);
+            using var runner = new PipelineRunner(settings);
+            var seconds = new List<double>();
+            runner.LanguageRead = (item, took) =>
+            {
+                if (took > 0) lock (seconds) seconds.Add(took);
+                var l = item.Letters;
+                Line($"BOOK {item.Action} | {item.Verdict.Language}{(item.Verdict.Sure ? "" : " ?")} | hangul {l.Hangul} kana {l.Kana} han {l.Han} latin {l.Latin} | read {item.PagesRead} failed {item.PagesFailed} of {item.Book.Pages.Count}p | {took:0.0}s | {item.Book.Path}{(item.Target != null ? " -> " + item.Target : "")}");
+            };
+            string last = "";
+            var progress = new SyncProgress(p =>
+            {
+                var text = $"{p.Phase} | {p.Stage}";
+                if (p.Item == null && p.Phase != JobPhase.Fingerprint && text != last) Line(last = text);
+            });
+            var plan = runner.RunLanguageAsync(roots, progress, CancellationToken.None).GetAwaiter().GetResult();
+            foreach (var item in plan.Items.Where(i => i.Action == LanguageAction.Held)) Line($"HELD {item.Book.Path}");
+            // 지금 든 폴더(미번역·번역) × 읽은 언어의 수
+            foreach (var g in plan.Items.Where(i => i.Action != LanguageAction.Held)
+                         .GroupBy(i => (Folder: Path.GetFileName(i.Book.Root), i.Verdict.Language, i.Verdict.Sure))
+                         .OrderBy(g => g.Key.Folder).ThenBy(g => g.Key.Language).ThenByDescending(g => g.Key.Sure))
+                Line($"COUNT {g.Key.Folder} | {g.Key.Language}{(g.Key.Sure ? "" : " ?")} | {g.Count()}");
+            int Count(LanguageAction action) => plan.Items.Count(i => i.Action == action);
+            Line($"BOOKS {plan.Items.Count} | STAY {Count(LanguageAction.Stay)} | TO-TRANSLATED {Count(LanguageAction.ToTranslated)} | TO-LANGUAGE {Count(LanguageAction.ToLanguageFolder)} | REVIEW {Count(LanguageAction.Review)} | HELD {Count(LanguageAction.Held)} | PROBLEMS {runner.Problems.Count}");
+            if (seconds.Count > 0) Line($"TIME read {seconds.Count} books | avg {seconds.Average():0.0}s | max {seconds.Max():0.0}s | total {seconds.Sum():0}s");
+            foreach (var p in runner.Problems) Line($"PROBLEM {p.Path} | {p.Message}");
+            if (apply)
+            {
+                var moves = new SyncProgress(p => { if (p.Item != null && p.Error != null) Line($"FAILED {p.Item} | {p.Error}"); });
+                var result = runner.ApplyLanguageAsync(plan, [.. plan.Moves], moves, CancellationToken.None).GetAwaiter().GetResult();
+                Line($"APPLY moved {result.Moved} failed {result.Failed} review-skipped {Count(LanguageAction.Review)} | {string.Join(" ; ", result.RunDirs)}");
+            }
+            Line("RUN OK");
+        }
+        catch (Exception ex) { Line($"RUN FAIL: {ex}"); }
+    }
+
+    /// <summary>모델 받기의 진행을 그 자리에서 받음</summary>
+    private sealed class ModelLine(Action<NekoOrganize.Core.Runtime.ModelProgress> report) : IProgress<NekoOrganize.Core.Runtime.ModelProgress>
+    {
+        public void Report(NekoOrganize.Core.Runtime.ModelProgress value) => report(value);
     }
 
     /// <summary>두 작품 폴더의 쪽을 견줘, A의 쪽마다 B에서 가장 가까운 쪽과 거리를 적음</summary>

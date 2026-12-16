@@ -144,4 +144,40 @@ public static class Describe
         if (review > 0) found += Loc.F($" · 그 가운데 {review}편은 보고 골라야 해서 체크를 풀어 두었다냥");
         return plan.Skipped.Count > 0 ? found + Loc.F($" · 건너뛴 작품 {plan.Skipped.Count}편") : found;
     }
+
+    /// <summary>읽은 언어의 이름 (목록의 칸)</summary>
+    public static string Language(BookLanguage language) => language switch
+    {
+        BookLanguage.Korean => Loc.T("한국어"),
+        BookLanguage.Japanese => Loc.T("일본어"),
+        BookLanguage.Chinese => Loc.T("중국어"),
+        BookLanguage.English => Loc.T("영어"),
+        _ => Loc.T("모름"),
+    };
+
+    /// <summary>언어로 나누기의 할 일 이름 (목록의 칸) — 옮기는 줄은 갈 폴더(작가 폴더 기준)를 보임</summary>
+    public static string Action(LanguageItem item) => item.Action switch
+    {
+        LanguageAction.Stay or LanguageAction.Held => Loc.T("그대로"),
+        LanguageAction.Review => Loc.T("확인 필요"),
+        _ => Loc.F($"{Path.GetRelativePath(item.Artist, Path.GetDirectoryName(item.Target!)!)} 폴더로"),
+    };
+
+    /// <summary>언어로 나누기의 한 줄이 왜 그 할 일인지 (읽은 글자 수와 함께)</summary>
+    public static string Reason(LanguageItem item)
+    {
+        var l = item.Letters;
+        if (item.Action == LanguageAction.Held) return Loc.T("NekoManga 결과가 얽힌 작품이라 읽지도 옮기지도 않는다냥");
+        if (item.PagesFailed > 0) return Loc.F($"못 읽은 쪽이 {item.PagesFailed}장 있어 정하지 않았다냥 — 직접 봐 줘냥");
+        if (item.Verdict.Language == BookLanguage.Unknown) return Loc.F($"말풍선에서 읽힌 글자가 너무 적다냥 ({l.Total}자) — 직접 봐 줘냥");
+        if (!item.Verdict.Sure) return Loc.F($"글이 섞여 있어 정하지 않았다냥 — 한글 {l.Hangul} · 가나 {l.Kana} · 한자 {l.Han} · 로마자 {l.Latin}자 ({item.PagesRead}쪽)");
+        return Loc.F($"{Language(item.Verdict.Language)}로 읽혔다냥 — 한글 {l.Hangul} · 가나 {l.Kana} · 한자 {l.Han} · 로마자 {l.Latin}자 ({item.PagesRead}쪽)");
+    }
+
+    /// <summary>언어로 나누기의 찾기 결과 한 줄 요약</summary>
+    public static string Summary(LanguagePlan plan)
+    {
+        int Count(params LanguageAction[] actions) => plan.Items.Count(i => actions.Contains(i.Action));
+        return Loc.F($"다 읽었다냥 — 작품 {plan.Items.Count}편 · 번역으로 {Count(LanguageAction.ToTranslated)}편 · 언어 폴더로 {Count(LanguageAction.ToLanguageFolder)}편 · 확인 필요 {Count(LanguageAction.Review)}편 · 그대로 {Count(LanguageAction.Stay, LanguageAction.Held)}편");
+    }
 }

@@ -11,7 +11,7 @@ using Velopack;
 namespace NekoOrganize.App;
 
 /// <summary>메인 창의 뼈대: 시작·닫기, 작업 중 상태, 화면 언어, 설정 창, 업데이트</summary>
-/// <remarks>일마다 partial로 나눔: Library(분류 카드) · Artist(모음 폴더 카드·방식 바꾸기) · Find(찾기·결과 목록) · Apply(정리·보관 폴더) · Preview(미리보기)</remarks>
+/// <remarks>일마다 partial로 나눔: Library(분류 카드) · Artist(모음 폴더 카드·방식 바꾸기) · Find(찾기·결과 목록) · Apply(정리·보관 폴더) · Preview(미리보기) · Language(언어로 나누기)</remarks>
 public partial class MainWindow
 {
     private readonly UpdateService _update = new();
@@ -34,11 +34,32 @@ public partial class MainWindow
         InitLibrary();
         InitArtistRoots();
         InitResults();
+        InitLanguage();
+        FillColumn(PlanList, ColPlanName, 110);
+        FillColumn(LangList, ColLangName, 160);
+        FillColumn(SkipList, ColSkipPlace, 200);
         Loaded += async (_, _) =>
         {
             if (((App)Application.Current).DemoFind) BtnFind_Click(this, new RoutedEventArgs());   // --demo-find: UI 확인용
             await CheckUpdateAsync();
         };
+    }
+
+    /// <summary>목록의 한 열이 남는 너비를 채우게 함 (창을 키우면 그 열이 넓어지고, 가로 막대가 안 생김)</summary>
+    /// <param name="list">목록</param>
+    /// <param name="fill">남는 너비를 받을 열</param>
+    /// <param name="min">그 열의 가장 좁은 너비</param>
+    private static void FillColumn(ListView list, GridViewColumn fill, double min)
+    {
+        void Fit()
+        {
+            if (list.View is not GridView view || list.ActualWidth <= 0) return;
+            // 다른 열의 너비 + 세로 막대·테두리 몫을 뺀 나머지
+            double others = view.Columns.Where(c => !ReferenceEquals(c, fill)).Sum(c => double.IsNaN(c.Width) ? c.ActualWidth : c.Width);
+            fill.Width = Math.Max(min, list.ActualWidth - others - 34);
+        }
+        list.SizeChanged += (_, _) => Fit();
+        list.Loaded += (_, _) => Fit();
     }
 
     /// <summary>작업([중복 찾기]·[중복 정리])이 도는 중인지</summary>
@@ -75,6 +96,7 @@ public partial class MainWindow
         Bar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         if (busy) Bar.Value = 0;
         foreach (var row in _rows) row.Locked = busy;   // 도는 중에는 체크를 못 바꿈 (이미 넘긴 줄은 풀어도 옮겨짐)
+        foreach (var row in _langRows) row.Locked = busy;
         RefreshApplyButton();
     }
 
@@ -137,9 +159,15 @@ public partial class MainWindow
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.InvokeAsync(OnLanguageChanged); return; }
         foreach (var row in _rows) row.Refresh();
+        foreach (var row in _langRows) row.Refresh();
         SkipList.Items.Refresh();
-        if (_cts == null && _plan != null && TxtStatus.Text == _summaryShown) TxtStatus.Text = _summaryShown = Describe.Summary(_plan);
-        if (_cts == null && _artistPlan != null && TxtStatus.Text == _summaryShown) TxtStatus.Text = _summaryShown = Describe.Summary(_artistPlan);
+        if (_cts == null && TxtStatus.Text == _summaryShown)
+        {
+            // 마지막으로 보인 요약을 새 언어로
+            if (_summaryIsLanguage && _languagePlan != null) TxtStatus.Text = _summaryShown = Describe.Summary(_languagePlan);
+            else if (_plan != null) TxtStatus.Text = _summaryShown = Describe.Summary(_plan);
+            else if (_artistPlan != null) TxtStatus.Text = _summaryShown = Describe.Summary(_artistPlan);
+        }
         RefreshTabHeaders();
         if (TxtStatus.Text == _idleStatus) TxtStatus.Text = _idleStatus = IdleStatus();
         ShowPreview(PlanList.SelectedItem as PlanRow);

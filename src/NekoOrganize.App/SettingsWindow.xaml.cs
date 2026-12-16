@@ -28,6 +28,10 @@ public partial class SettingsWindow
         TxtArtistTranslated.Text = s.ArtistTranslatedNames;
         TxtArtistUncensored.Text = s.ArtistUncensoredNames;
         SwTrainingPairs.IsChecked = s.CollectTrainingPairs;
+        SwLanguageSort.IsChecked = s.UseLanguageSort;
+        TxtLanguageJapanese.Text = s.LanguageJapaneseName;
+        TxtLanguageChinese.Text = s.LanguageChineseName;
+        TxtLanguageEnglish.Text = s.LanguageEnglishName;
         UiText.FillLanguagePicker(CmbUiLanguage);
         (s.Theme == "Dark" ? RbThemeDark : RbThemeLight).IsChecked = true;
         TxtAboutVersion.Text = Loc.F($"버전 v{new UpdateService().CurrentVersion}");
@@ -43,6 +47,16 @@ public partial class SettingsWindow
             TxtNote.Text = problem;
             return false;
         }
+        // 언어 폴더 이름도 같음 (빈 이름·같은 이름·이 앱의 폴더·이름 낱말이 든 이름)
+        var languages = new LanguageNames(TxtLanguageJapanese.Text.Trim(), TxtLanguageChinese.Text.Trim(), TxtLanguageEnglish.Text.Trim());
+        var tags = SwNameTags.IsChecked == true
+            ? new NameTags(NameTags.Split(TxtTagsUncensored.Text), NameTags.Split(TxtTagsTranslated.Text), NameTags.Split(TxtTagsIgnore.Text))
+            : NameTags.None;
+        if (languages.Problem(tags) is { } languageProblem)
+        {
+            TxtNote.Text = languageProblem;
+            return false;
+        }
         var s = App.Settings;
         s.UseNameTags = SwNameTags.IsChecked == true;
         s.TagsUncensored = TxtTagsUncensored.Text.Trim();
@@ -54,6 +68,10 @@ public partial class SettingsWindow
         s.ArtistTranslatedNames = TxtArtistTranslated.Text.Trim();
         s.ArtistUncensoredNames = TxtArtistUncensored.Text.Trim();
         s.CollectTrainingPairs = SwTrainingPairs.IsChecked == true;
+        s.UseLanguageSort = SwLanguageSort.IsChecked == true;
+        s.LanguageJapaneseName = languages.Japanese;
+        s.LanguageChineseName = languages.Chinese;
+        s.LanguageEnglishName = languages.English;
         try
         {
             s.Save();

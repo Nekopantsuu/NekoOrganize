@@ -106,6 +106,7 @@ public partial class MainWindow
         _lastRunDirs = [];
         _rows.Clear();
         _skipped.Clear();
+        _languageProblems.Clear();
         GroupByArtist(false);
         for (int g = 0; g < plan.Groups.Count; g++)
         {
@@ -126,6 +127,7 @@ public partial class MainWindow
         PlanList.SelectedItem = _rows.FirstOrDefault(r => r.IsRemove) ?? _rows.FirstOrDefault();
         if (PlanList.SelectedItem == null) ShowPreview(null);
         TxtStatus.Text = _summaryShown = Describe.Summary(plan);
+        _summaryIsLanguage = false;
     }
 
 
@@ -139,6 +141,7 @@ public partial class MainWindow
         _lastRunDirs = [];
         _rows.Clear();
         _skipped.Clear();
+        _languageProblems.Clear();
         // 목록은 작가 → 묶음 → 줄 (작가 이름표와 작가마다의 묶음 번호는 계획이 정함)
         var listing = plan.Listing();
         for (int g = 0; g < plan.Groups.Count; g++)
@@ -161,6 +164,7 @@ public partial class MainWindow
         PlanList.SelectedItem = _rows.FirstOrDefault(r => r.IsRemove) ?? _rows.FirstOrDefault();
         if (PlanList.SelectedItem == null) ShowPreview(null);
         TxtStatus.Text = _summaryShown = Describe.Summary(plan);
+        _summaryIsLanguage = false;
     }
 
     /// <summary>결과 목록을 작가로 묶거나 풂 (작가 폴더 방식에서만 묶음)</summary>

@@ -308,18 +308,15 @@ public class ArtistPlannerTests
     }
 
     [Fact]
-    public void Decide_WaitingReleasedWithoutAComparison_NeedsReview()
+    public void Decide_WaitingNeitherTheSourceNorHeldByTheResult_KeepsWaiting()
     {
-        // 결과의 원본이 아닌 무검열판을 맞대지 못한 채(묶음이 커서) 놓아 주면 근거가 없음 → 사용자가 보고 고름
+        // 결과의 원본도 아니고 그 결과에 쪽이 담겨 있지도 않은 무검열판은 그 번역으로 풀려나지 않음 (다른 화의 번역일 수 있음)
         var result = Shelf("u_neko", ShelfKind.Result, BookClass.UncensoredTranslated, Ids(1, 10), "무검열", sourceName: "u");
         var waiting = Shelf("u2", ShelfKind.Waiting, BookClass.Uncensored, Ids(1, 10), "무검열");
 
         var items = ArtistPlanner.Decide([result, waiting], (_, _) => false, (_, _) => null, collectTraining: true);
 
-        var u2 = items.Single(i => i.Item.Book.Name == "u2");
-        Assert.Equal(ArtistAction.ToDuplicate, u2.Action);
-        Assert.Null(u2.Match);
-        Assert.True(u2.NeedsReview);
+        Assert.Equal(ArtistAction.Wait, items.Single(i => i.Item.Book.Name == "u2").Action);
     }
 
     [Fact]
@@ -519,6 +516,22 @@ public class ArtistPlannerTests
     }
 
     [Fact]
+    public void Order_UntranslatedInAnotherLanguage_ComesAfterTheJapaneseOne_EvenWithMorePages()
+    {
+        // 사용자 결정: 그림이 같은데 언어가 다르면 한국어 > 일본어 > 그 밖의 언어 차례로 남김
+        var japanese = Shelf("ja", ShelfKind.Copy, BookClass.Raw, Ids(1, 10), origin: "미번역");
+        var english = Shelf("en", ShelfKind.Copy, BookClass.Raw, Ids(1, 12), origin: "미번역");
+        english = (english.Item with { OtherLanguage = true }, english.Print);
+        var korean = Shelf("ko", ShelfKind.Copy, BookClass.Translated, Ids(1, 8));
+
+        Assert.True(ArtistPlanner.Order(japanese, english) < 0);
+        Assert.True(ArtistPlanner.Order(english, japanese) > 0);
+        Assert.True(ArtistPlanner.Order(korean, japanese) < 0);   // 번역(한국어)이 가장 앞
+        // 언어 표시가 없는 둘은 예전처럼 쪽수 차례
+        Assert.True(ArtistPlanner.Order(Shelf("b", ShelfKind.Copy, BookClass.Raw, Ids(1, 12), origin: "미번역"), japanese) < 0);
+    }
+
+    [Fact]
     public void BasisOf_ChangesWithRootsNamesTagsPercentAndTraining()
     {
         static AppSettings S() => new() { ArtistRoots = @"D:\만화" + "\n" + @"E:\받은" };
@@ -536,6 +549,7 @@ public class ArtistPlannerTests
                      s => s.UseNameTags = false,
                      s => s.MinSharedPercent = 80,
                      s => s.CollectTrainingPairs = false,
+                     s => s.UseLanguageSort = true,
                  })
         {
             var s = S();

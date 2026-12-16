@@ -27,6 +27,7 @@ public partial class MainWindow
         });
         BtnApply.IsEnabled = _cts == null && PlanIsCurrent && _rows.Any(r => r.WillRemove);
         PlanList.Opacity = PlanIsStale ? 0.5 : 1;   // 옛 목록은 흐리게
+        RefreshLanguageUi();
     }
 
     /// <summary>지금 목록이 지금의 라이브러리 폴더·설정으로 찾은 것인지</summary>
@@ -43,9 +44,10 @@ public partial class MainWindow
     private bool AfterInputsChanged()
     {
         RefreshApplyButton();
-        if (!PlanIsStale) return false;
+        // 언어 목록만 옛것이 돼도 알림 (그 목록의 단추는 꺼져 있음)
+        if (!PlanIsStale && !(_languagePlan != null && !LanguagePlanIsCurrent)) return false;
         TxtStatus.Text = StaleText();
-        return true;
+        return PlanIsStale;
     }
 
     /// <summary>[중복 정리] 단추: 체크한 '치움' 작품을 묻고 보관 폴더로 옮김</summary>

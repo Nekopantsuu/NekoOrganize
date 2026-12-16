@@ -89,6 +89,12 @@ public static class NekoResults
         return new NekoResult(resultFolder, folder, matched.All(m => m) ? NekoState.Finished : NekoState.InProgress, unreadable + unhashed.Count);
     }
 
+    /// <summary>결과에 식자 기록(.neko\&lt;쪽 이름&gt;.json)이 하나라도 있는지 — 번역한 결과에만 생김 (검열 제거만 한 결과에는 없음)</summary>
+    /// <param name="resultFolder">결과 폴더</param>
+    /// <param name="pages">결과의 쪽</param>
+    public static bool HasLetters(string resultFolder, IEnumerable<BookPage> pages) =>
+        pages.Any(p => File.Exists(IoPath.Combine(resultFolder, SidecarFolder, IoPath.GetFileNameWithoutExtension(p.Name) + ".json")));   // loc:none
+
     /// <summary>폴더 안에 NekoManga의 owner 기록(.neko\*.owner)이 있는지 — 이름(_neko)을 뗀 결과 폴더도 알아봄</summary>
     /// <returns>있으면 true, 없으면 false, 못 읽으면 null (결과인지 모름 — 부르는 쪽이 알림)</returns>
     public static bool? HasOwners(string folder)
@@ -102,6 +108,18 @@ public static class NekoResults
         {
             return null;
         }
+    }
+
+    /// <summary>결과 폴더의 owner들이 원본으로 가리키는 작품 폴더들 (지문을 안 냄 — 얽힌 원본을 찾는 데 씀)</summary>
+    /// <param name="resultFolder">결과 폴더</param>
+    /// <returns>원본 폴더의 전체 경로들 (겹치지 않게)</returns>
+    /// <param name="complete">있는 owner를 다 읽었는지 (false면 원본이 더 있을 수 있음)</param>
+    /// <remarks>폴더를 못 읽으면 던짐</remarks>
+    public static IReadOnlyList<string> SourceFolders(string resultFolder, out bool complete)
+    {
+        var (owners, unreadable) = OwnersOf(resultFolder);
+        complete = unreadable == 0;
+        return [.. owners.Select(o => IoPath.GetDirectoryName(o.Source)).Where(d => !string.IsNullOrEmpty(d)).Select(d => d!).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>쪽 하나의 owner 파일(json)을 읽음</summary>

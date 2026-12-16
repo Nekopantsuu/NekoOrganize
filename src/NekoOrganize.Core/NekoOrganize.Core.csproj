@@ -4,6 +4,8 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- 옮겨 온 글자 블록 찾기가 그림 버퍼를 포인터로 읽음 -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -11,6 +13,9 @@
          메타패키지(.Windows)는 WpfExtensions가 System.Drawing을 끌고 오므로 관리 + 네이티브만 직접 참조. 두 패키지는 같은 버전으로 맞출 것 -->
     <PackageReference Include="OpenCvSharp4" Version="4.13.0.20260627" />
     <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0.20260627" />
+    <!-- 말풍선의 글 읽기(글자 블록 찾기 + Hayai OCR)를 ONNX로 직접 돌림 — 언어로 나누기. CPU용 패키지(DirectML 아님: 받는 모델이 GPU에서 틀린 글을 냄).
+         NekoManga와 같은 모델 파일을 읽으므로 그쪽의 OnnxRuntime 버전(1.24.4)과 맞출 것 -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.24.4" />
   </ItemGroup>
 
   <ItemGroup>

@@ -81,6 +81,25 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public void Defaults_LanguageSort_IsOff_AndTheFolderNamesAreKorean()
+    {
+        // 언어로 나누기는 시험 중이라 기본 끔
+        var s = new AppSettings();
+
+        Assert.False(s.UseLanguageSort);
+        Assert.Equal(("일본어", "중국어", "영어"), (s.LanguageJapaneseName, s.LanguageChineseName, s.LanguageEnglishName));
+    }
+
+    [Fact]
+    public void Load_BlankLanguageFolderName_GoesBackToTheDefault()
+    {
+        using var t = new TempDir();
+        var s = LoadJson(t, JsonSerializer.Serialize(new { LanguageJapaneseName = "  ", LanguageEnglishName = "English" }));
+
+        Assert.Equal(("일본어", "중국어", "English"), (s.LanguageJapaneseName, s.LanguageChineseName, s.LanguageEnglishName));
+    }
+
+    [Fact]
     public void NameTagsFrom_SwitchedOff_UsesTheFolderClassOnly()
     {
         var tags = NameTags.From(new AppSettings { UseNameTags = false });

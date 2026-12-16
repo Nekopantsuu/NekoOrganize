@@ -25,7 +25,9 @@ public enum ShelfKind
 /// <param name="Neko">NekoManga 결과이거나 결과였던 완료 작품인지</param>
 /// <param name="Result">결과일 때 읽은 결과 (원본·끝남)</param>
 /// <param name="Busy">안에 NekoManga 결과가 든 완료 작품인지 (옮기지 않음 — 완료 안의 결과는 아직 다루지 않음)</param>
-public sealed record ShelfItem(Book Book, ShelfKind Kind, string Origin, string Artist, bool ClassKnown = true, bool Neko = false, NekoResult? Result = null, bool Busy = false);
+/// <param name="Paired">학습 기록에 이미 짝으로 적힌 판인지 (검열판이 먼저 학습으로 간 무검열판 — 뒤에 떠날 때도 학습으로 감)</param>
+/// <param name="OtherLanguage">미번역 폴더 아래 일본어가 아닌 언어 폴더(중국어·영어)에 든 판인지 (같은 칸에서 일본어 판 뒤로 감)</param>
+public sealed record ShelfItem(Book Book, ShelfKind Kind, string Origin, string Artist, bool ClassKnown = true, bool Neko = false, NekoResult? Result = null, bool Busy = false, bool OtherLanguage = false, bool Paired = false);
 
 /// <summary>작가 폴더 하나를 훑음</summary>
 public static class ArtistScanner
@@ -36,10 +38,12 @@ public static class ArtistScanner
     /// <param name="problems">못 읽은 폴더·빈 결과 폴더를 여기에 더함 (훑기는 계속 감)</param>
     /// <param name="hashOf">원본 쪽의 지문 (null이면 파일을 읽어 냄)</param>
     /// <param name="found">작품을 찾을 때마다 판 폴더에서 찾은 수를 알림</param>
+    /// <param name="languages">언어 폴더 이름 (null이면 언어를 안 매김)</param>
     /// <returns>작품과 역할 (경로 순)</returns>
     public static IReadOnlyList<ShelfItem> Scan(ArtistFolder artist, NameTags tags, ICollection<ScanProblem> problems,
-        Func<string, string>? hashOf = null, Action<int>? found = null, CancellationToken ct = default)
+        Func<string, string>? hashOf = null, Action<int>? found = null, CancellationToken ct = default, LanguageNames? languages = null)
     {
+        var rawFolders = artist.ClassFolders.Where(f => f.Class == BookClass.Raw).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var items = new List<ShelfItem>();
         var resultFolders = new List<string>();
         foreach (var book in BookScanner.Scan(artist.ClassFolders, tags, problems, found, ct, resultFolders))
@@ -54,7 +58,8 @@ public static class ArtistScanner
                     problems.Add(new ScanProblem(book.Path, Loc.T("결과 기록(.neko)을 읽지 못해 원본인지 번역 결과인지 모른다냥 — 손대지 않았다냥")));
                     break;
                 default:
-                    items.Add(new ShelfItem(book, book.Class == BookClass.Uncensored ? ShelfKind.Waiting : ShelfKind.Copy, NameOf(book.Root), artist.Path));
+                    items.Add(new ShelfItem(book, book.Class == BookClass.Uncensored ? ShelfKind.Waiting : ShelfKind.Copy, NameOf(book.Root), artist.Path,
+                        OtherLanguage: languages != null && rawFolders.Contains(book.Root) && languages.IsOtherLanguage(book.RelativePath)));
                     break;
             }
         }
@@ -90,18 +95,42 @@ public static class ArtistScanner
             }
         }
 
+        var unread = new List<string>();   // 비었거나 못 읽은 결과 폴더
         foreach (var path in resultFolders)
         {
             ct.ThrowIfCancellationRequested();
             if (ReadResult(artist, path, items, problems, hashOf) is { } item) items.Add(item);
+            else unread.Add(path);
+        }
+        // 비었거나 못 읽은 결과가 안에 든 작품은 번역 중일 수 있어 옮기지 않음 (결과가 줄로 안 잡혀도)
+        var paired = PairedPaths(artist);
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Kind is not (ShelfKind.Copy or ShelfKind.Waiting)) continue;
+            if (unread.Any(r => IsUnder(r, items[i].Book.Path))) items[i] = items[i] with { Busy = true };
+            if (items[i].Kind == ShelfKind.Waiting && paired.Contains(items[i].Book.Path)) items[i] = items[i] with { Paired = true };
         }
         items.Sort((a, b) => string.Compare(a.Book.Path, b.Book.Path, StringComparison.OrdinalIgnoreCase));
         return items;
     }
 
+    /// <summary>학습 기록(학습\&lt;작품&gt;\pairs.json)에 적힌 판의 경로들 (못 읽는 기록은 건너뜀)</summary>
+    private static HashSet<string> PairedPaths(ArtistFolder artist)
+    {
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (!Directory.Exists(artist.TrainingPath)) return paths;
+            foreach (var work in Directory.EnumerateDirectories(artist.TrainingPath))
+                if (TrainingPairs.Load(work) is { } book) paths.UnionWith(book.KnownPaths);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        return paths;
+    }
+
     /// <summary>결과 폴더 하나를 읽어 작품으로 만듦</summary>
     /// <returns>결과 작품. 쪽이 없거나 못 읽으면 null (problems에 까닭)</returns>
-    /// <remarks>판의 무검열은 원본 작품의 판에서, 원본을 못 찾으면 결과가 든 판 폴더에서 정함 (_neko가 무검열을 뜻하지는 않음)</remarks>
+    /// <remarks>판의 무검열은 원본 작품의 판에서, 원본을 못 찾으면 결과가 든 판 폴더에서 정함 (_neko가 무검열을 뜻하지는 않음). 번역은 식자 기록이 있거나 원본이 번역판일 때만 (검열 제거만 한 결과는 번역판이 아님)</remarks>
     private static ShelfItem? ReadResult(ArtistFolder artist, string path, IReadOnlyList<ShelfItem> scanned, ICollection<ScanProblem> problems, Func<string, string>? hashOf)
     {
         try
@@ -121,7 +150,8 @@ public static class ArtistScanner
                 ? scanned.FirstOrDefault(i => i.Kind is ShelfKind.Copy or ShelfKind.Waiting && string.Equals(i.Book.Path, sp, StringComparison.OrdinalIgnoreCase))
                 : null;
             bool uncensored = BookClasses.IsUncensored(source?.Book.Class ?? home.Class);
-            var book = new Book(path, home.Path, BookClasses.Of(uncensored, translated: true), null, null, pages);
+            bool translated = NekoResults.HasLetters(path, pages) || BookClasses.IsTranslated(source?.Book.Class ?? home.Class);
+            var book = new Book(path, home.Path, BookClasses.Of(uncensored, translated), null, null, pages);
             return new ShelfItem(book, ShelfKind.Result, NameOf(home.Path), artist.Path, Neko: true, Result: result);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)

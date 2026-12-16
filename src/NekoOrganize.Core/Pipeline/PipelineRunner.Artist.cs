@@ -27,7 +27,7 @@ public partial class PipelineRunner
             ct.ThrowIfCancellationRequested();
             int before = shelf.Count;
             shelf.AddRange(ArtistScanner.Scan(artist, cx.Tags, _problems, SourceHashOverride,
-                found => Report(cx, JobPhase.Scan, Loc.F($"작품을 훑는 중이다냥… {before + found}편"), 0, often: true), ct));
+                found => Report(cx, JobPhase.Scan, Loc.F($"작품을 훑는 중이다냥… {before + found}편"), 0, often: true), ct, settings.UseLanguageSort ? LanguageNames.From(settings) : null));
         }
         var prints = await FingerprintAsync(cx, [.. shelf.Select(s => s.Book)]);
         Report(cx, JobPhase.Match, Loc.T("같은 그림을 가진 작품을 찾는 중이다냥…"), MatchFrom);

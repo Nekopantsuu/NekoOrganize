@@ -51,6 +51,25 @@ public class PipelineRunnerArtistTests
     }
 
     [Fact]
+    public async Task RunArtist_OtherLanguageCopy_GoesBehindTheJapaneseOne_OnlyWhenLanguageSortIsOn()
+    {
+        // 언어로 나누기를 안 켠 사용자의 결과는 그대로여야 함 (미번역\영어는 그냥 하위 폴더)
+        using var t = new TempDir();
+        MakeFakeBook(t.At("root", "A", "미번역", "영어", "en"), 1, 6);
+        MakeFakeBook(t.At("root", "A", "미번역", "ja"), 1, 5);
+        using var off = ArtistRunner(t, new AppSettings { UseArtistMode = true, ArtistRoots = t.At("root"), MinSharedPercent = 80 });
+        using var on = ArtistRunner(t, new AppSettings { UseArtistMode = true, UseLanguageSort = true, ArtistRoots = t.At("root"), MinSharedPercent = 80 });
+
+        var before = await off.RunArtistAsync(new ListProgress(), CancellationToken.None);
+        var after = await on.RunArtistAsync(new ListProgress(), CancellationToken.None);
+
+        Assert.Equal(ArtistAction.ToDone, Act(before, "en"));   // 쪽이 더 많은 판
+        Assert.Equal(ArtistAction.ToDuplicate, Act(before, "ja"));
+        Assert.Equal(ArtistAction.ToDone, Act(after, "ja"));    // 일본어 판이 앞
+        Assert.Equal(ArtistAction.ToDuplicate, Act(after, "en"));
+    }
+
+    [Fact]
     public async Task RunArtist_SamePicturesUnderTwoArtists_AreNeverGrouped()
     {
         using var t = new TempDir();

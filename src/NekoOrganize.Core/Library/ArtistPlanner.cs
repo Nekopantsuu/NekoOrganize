@@ -22,6 +22,10 @@ public static class ArtistPlanner
         {
             ct.ThrowIfCancellationRequested();
             var members = artist.ToList();
+            // 번역 중인 결과의 원본은 결과가 묶음에 못 들어도(쪽이 모자라 판정에서 빠짐) 옮기지 않음
+            var translating = members.Where(m => m.Item is { Kind: ShelfKind.Result, Result: { State: NekoState.InProgress, SourcePath: not null } })
+                .Select(m => m.Item.Result!.SourcePath!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            members = [.. members.Select(m => m.Item.Kind != ShelfKind.Result && !m.Item.Busy && translating.Contains(m.Item.Book.Path) ? (m.Item with { Busy = true }, m.Print) : m)];
             var byPrint = new Dictionary<BookPrint, ShelfItem>(ReferenceEqualityComparer.Instance);
             foreach (var m in members) byPrint[m.Print] = m.Item;
             // 결과와 그 원본은 그림과 상관없이 한 작품
@@ -49,7 +53,7 @@ public static class ArtistPlanner
         _ => 2,
     };
 
-    /// <summary>묶음 안의 차례: 판 칸 → (무검열 번역 칸에서만) NekoManga 판 먼저 → 판을 모르는 완료 작품 다음 → 쪽수·넓이·용량 → 이미 완료에 있는 판 먼저 → 경로</summary>
+    /// <summary>묶음 안의 차례: 판 칸 → (무검열 번역 칸에서만) NekoManga 판 먼저 → 판을 모르는 완료 작품 다음 → 일본어가 아닌 언어의 미번역 판 다음 → 쪽수·넓이·용량 → 이미 완료에 있는 판 먼저 → 경로</summary>
     /// <returns>a가 앞이면 음수</returns>
     internal static int Order((ShelfItem Item, BookPrint Print) a, (ShelfItem Item, BookPrint Print) b)
     {
@@ -60,6 +64,9 @@ public static class ArtistPlanner
         if (byNeko != 0) return byNeko;
         int byUnknown = UnknownDone(b.Item).CompareTo(UnknownDone(a.Item));
         if (byUnknown != 0) return byUnknown;
+        // 같은 칸이면 일본어(또는 언어를 모르는) 판이 다른 언어의 판보다 앞 (번역 = 한국어는 칸이 이미 앞)
+        int byLanguage = a.Item.OtherLanguage.CompareTo(b.Item.OtherLanguage);
+        if (byLanguage != 0) return byLanguage;
         int bySize = DedupePlanner.OrderWithoutPath(a.Print, b.Print);
         if (bySize != 0) return bySize;
         // 같은 판이면 완료의 것을 남김 (자리만 바꾸지 않게)
@@ -85,8 +92,8 @@ public static class ArtistPlanner
         var waiting = all.Where(i => members[i].Item.Kind == ShelfKind.Waiting).ToList();
         candidates.Sort((a, b) => Order(members[a], members[b]));
 
-        // 학습 자격: 기다리는 무검열 판과 검열판이 같이 있는 묶음
-        bool training = collectTraining && waiting.Count > 0 && all.Any(i => Censored(members[i].Item));
+        // 학습 자격: 기다리는 무검열 판과 검열판이 같이 있는 묶음 (검열판이 지난 실행에 먼저 학습으로 갔어도 — 짝이 실행 사이에 갈리지 않게)
+        bool training = collectTraining && waiting.Count > 0 && (all.Any(i => Censored(members[i].Item)) || waiting.Any(w => members[w].Item.Paired));
         var items = new List<ArtistPlanItem>();
         var kept = new List<int>();
         foreach (int x in candidates)
@@ -109,13 +116,18 @@ public static class ArtistPlanner
                 : new ArtistPlanItem(item, ArtistAction.ToDone, null, null, Review: item.Result?.State == NekoState.NoSource));
         }
 
-        // 기다림: 끝난 무검열 번역 NekoManga 판이 남으면 놓아 줌 (원본 없는 결과·검열판의 결과로는 안 놓음, 제 번역이 도는 원본은 안 놓음)
-        int neko = kept.FirstOrDefault(k => members[k].Item.Book.Class == BookClass.UncensoredTranslated
-            && members[k].Item is { Kind: ShelfKind.Result, Result.State: NekoState.Finished } or { Kind: ShelfKind.Done, Neko: true }, -1);
+        // 기다림: 남는 끝난 무검열 번역 NekoManga 판이 제 번역(owner가 가리킴)이거나 이 판의 쪽을 담고 있을 때만 놓아 줌
+        // (같은 묶음의 다른 화의 번역으로는 안 놓음, 원본 없는 결과·검열판의 결과로도 안 놓음, 제 번역이 도는 원본은 안 놓음)
+        var nekos = kept.Where(k => members[k].Item.Book.Class == BookClass.UncensoredTranslated
+            && members[k].Item is { Kind: ShelfKind.Result, Result.State: NekoState.Finished } or { Kind: ShelfKind.Done, Neko: true }).ToList();
         foreach (int w in waiting)
-            items.Add(neko >= 0 && !busy.Contains(w)
+        {
+            int neko = busy.Contains(w) ? -1 : nekos.FirstOrDefault(k => SourceOf(members[k].Item, members[w].Item), -1);
+            if (neko < 0 && !busy.Contains(w)) neko = nekos.FirstOrDefault(k => holds(w, k), -1);
+            items.Add(neko >= 0
                 ? new ArtistPlanItem(members[w].Item, LeaveTo(members[w].Item), members[neko].Item.Book, relation(w, neko), Linked: SourceOf(members[neko].Item, members[w].Item))
                 : new ArtistPlanItem(members[w].Item, ArtistAction.Wait, null, null));
+        }
         foreach (int p in inProgress) items.Add(new ArtistPlanItem(members[p].Item, ArtistAction.InProgress, null, null));
         foreach (int b in all.Where(i => busy.Contains(i) && members[i].Item.Kind != ShelfKind.Waiting))
             items.Add(new ArtistPlanItem(members[b].Item, ArtistAction.InProgress, null, null));

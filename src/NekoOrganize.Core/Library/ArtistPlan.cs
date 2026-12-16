@@ -66,7 +66,7 @@ public sealed record ArtistGroup(string Artist, IReadOnlyList<ArtistPlanItem> It
 /// <param name="Basis">이 계획을 만든 바탕 (BasisOf의 글). 모르면 빈 글</param>
 public sealed record ArtistPlan(IReadOnlyList<ArtistGroup> Groups, IReadOnlyList<SkippedBook> Skipped, int BookCount, string Basis = "")
 {
-    /// <summary>계획의 바탕(모음 폴더, 판 폴더 이름, 이름 낱말, 같은 쪽 비율, 학습 모으기)을 한 글로 적음</summary>
+    /// <summary>계획의 바탕(모음 폴더, 판 폴더 이름, 이름 낱말, 같은 쪽 비율, 학습 모으기, 언어 폴더 이름)을 한 글로 적음</summary>
     /// <returns>바탕이 같으면 같은 글 (모음 폴더의 차례·대소문자·끝 슬래시, 낱말 사이의 빈칸은 무시)</returns>
     public static string BasisOf(AppSettings s) => BasisOf(ArtistLibrary.ParseRoots(s.ArtistRoots), s);
 
@@ -79,7 +79,7 @@ public sealed record ArtistPlan(IReadOnlyList<ArtistGroup> Groups, IReadOnlyList
         var roots = ArtistLibrary.ParseRoots(ArtistLibrary.FormatRoots(scanned)).Select(r => r.ToUpperInvariant()).Order(StringComparer.Ordinal);
         static string Words(string text) => string.Join(",", NameTags.Split(text));
         string tags = s.UseNameTags ? $"{Words(s.TagsUncensored)}|{Words(s.TagsTranslated)}|{Words(s.TagsIgnore)}" : "-";   // loc:none
-        return $"artist\n{string.Join("\n", roots)}\n#{Words(s.ArtistRawNames)}|{Words(s.ArtistTranslatedNames)}|{Words(s.ArtistUncensoredNames)}#{tags}#{s.MinSharedPercent}#{s.CollectTrainingPairs}";   // loc:none
+        return $"artist\n{string.Join("\n", roots)}\n#{Words(s.ArtistRawNames)}|{Words(s.ArtistTranslatedNames)}|{Words(s.ArtistUncensoredNames)}#{tags}#{s.MinSharedPercent}#{s.CollectTrainingPairs}#{(s.UseLanguageSort ? $"{s.LanguageJapaneseName.Trim()}|{s.LanguageChineseName.Trim()}|{s.LanguageEnglishName.Trim()}" : "-")}";   // loc:none
     }
 
     /// <summary>이 계획이 지금 설정과 같은 바탕에서 나왔는지 (아니면 옛 설정으로 정한 계획 → 정리하면 안 됨)</summary>

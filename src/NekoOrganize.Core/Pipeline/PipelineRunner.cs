@@ -115,6 +115,10 @@ public partial class PipelineRunner(AppSettings settings) : IDisposable
         }
     }
 
-    /// <summary>쥐고 있는 것을 놓음 (지금은 없음 — 모델·서버가 생기면 여기서 놓음)</summary>
-    public void Dispose() => GC.SuppressFinalize(this);
+    /// <summary>쥐고 있는 것(글 읽는 모델의 세션)을 놓음</summary>
+    public void Dispose()
+    {
+        _onnx?.Dispose();   // 글 읽는 모델의 세션
+        GC.SuppressFinalize(this);
+    }
 }

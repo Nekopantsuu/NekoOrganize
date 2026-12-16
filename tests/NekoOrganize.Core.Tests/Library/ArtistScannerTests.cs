@@ -30,7 +30,26 @@ public class ArtistScannerTests
         for (int i = 0; i < ResultPages.Length; i++)
             File.WriteAllText(Path.Combine(resultFolder, ".neko", Path.GetFileNameWithoutExtension(ResultPages[i]) + ".owner"),
                 JsonSerializer.Serialize(new { Source = Path.Combine(ownerFolder ?? sourceFolder, SourcePages[i]), SrcLen = 10 + i, SrcHash = srcHash }));
+        File.WriteAllText(Path.Combine(resultFolder, ".neko", Path.GetFileNameWithoutExtension(ResultPages[0]) + ".json"), "{}");   // 식자 기록 = 번역한 결과
         return resultFolder;
+    }
+
+    [Fact]
+    public void Scan_UntranslatedBooksUnderAnotherLanguagesFolder_AreMarked()
+    {
+        // 언어로 나누기가 만든 미번역\<언어> 폴더: 일본어가 아닌 언어의 판은 중복 정리에서 일본어 판 뒤로 감
+        using var t = new TempDir();
+        var artist = Artist(t);
+        MakeBook(t.At("A", "미번역", "plain"), 3);
+        MakeBook(t.At("A", "미번역", "일본어", "ja"), 3);
+        MakeBook(t.At("A", "미번역", "영어", "en"), 3);
+        MakeBook(t.At("A", "미번역", "중국어", "시리즈", "zh"), 3);
+        MakeBook(t.At("A", "번역", "영어", "ko"), 3);   // 번역 폴더 아래의 같은 이름은 언어 폴더가 아님
+
+        var items = ArtistScanner.Scan(artist, NameTags.None, new List<ScanProblem>(), _ => "", languages: LanguageNames.Default);
+
+        Assert.Equal(["en", "zh"], items.Where(i => i.OtherLanguage).Select(i => i.Book.Name).Order());
+        Assert.DoesNotContain(ArtistScanner.Scan(artist, NameTags.None, new List<ScanProblem>(), _ => ""), i => i.OtherLanguage);   // 이름을 안 주면 안 매김
     }
 
     [Fact]

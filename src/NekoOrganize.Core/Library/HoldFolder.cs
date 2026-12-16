@@ -216,7 +216,7 @@ public static class HoldFolder
 
     /// <summary>잠깐 막힌 것인지 (공유 위반·잠금 위반·접근 거부)</summary>
     private static bool Transient(Exception ex) =>
-        ex is UnauthorizedAccessException || (ex is IOException && (ex.HResult & 0xFFFF) is 32 or 33);
+        ex is UnauthorizedAccessException || (ex is IOException && (ex.HResult & 0xFFFF) is 5 or 32 or 33);   // 폴더째 옮기기의 접근 거부(5)는 IOException으로 옴
 
     /// <summary>이번 실행의 옮긴 기록을 읽음</summary>
     /// <returns>기록 목록. 파일이 없거나 깨졌으면 빈 목록</returns>

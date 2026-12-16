@@ -33,6 +33,19 @@ public class AppSettings
     /// <summary>무검열·검열 짝을 학습 폴더에 모음 (작가 폴더 방식 안에서만. 끄면 그 판들은 중복 폴더로 감)</summary>
     public bool CollectTrainingPairs { get; set; } = true;
 
+    // ── 언어로 나누기 (시험 중) ──────────────────────────────
+    /// <summary>언어로 나누기를 씀 (시험 중). 모음 폴더와 판 폴더 이름은 작가 폴더 방식의 칸을 같이 씀</summary>
+    public bool UseLanguageSort { get; set; } = false;
+    /// <summary>언어로 나누기가 실제로 켜졌는지 (모음 폴더 카드가 작가 폴더 방식에서만 나오므로 그 방식 안에서만 씀)</summary>
+    [JsonIgnore]
+    public bool LanguageSortOn => UseArtistMode && UseLanguageSort;
+    /// <summary>미번역 아래 일본어 작품 폴더의 이름</summary>
+    public string LanguageJapaneseName { get; set; } = "일본어";   // loc:none
+    /// <summary>미번역 아래 중국어 작품 폴더의 이름</summary>
+    public string LanguageChineseName { get; set; } = "중국어";   // loc:none
+    /// <summary>미번역 아래 영어 작품 폴더의 이름</summary>
+    public string LanguageEnglishName { get; set; } = "영어";   // loc:none
+
     // ── 판정 ──────────────────────────────────────────────────
     /// <summary>치울 작품의 쪽 가운데 남길 작품에 있어야 하는 비율 (%, 50~100)</summary>
     /// <remarks>낮추면 더 많이 치워짐. 식자 크레딧·광고처럼 한쪽에만 있는 쪽을 봐주는 여유</remarks>
@@ -66,6 +79,9 @@ public class AppSettings
     [JsonIgnore]
     public static string CacheDir =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(SettingsPath)) ?? DataDir, "cache");
+
+    /// <summary>받은 모델 파일을 두는 폴더 (늘 앱 자료 폴더 아래 — 수백 MB라 설정 사본으로 돌 때도 같은 것을 씀. 사용자 자료가 아님)</summary>
+    public static string ModelsDir => Path.Combine(DataDir, "models");   // loc:none
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -166,6 +182,10 @@ public class AppSettings
             if (p.GetValue(this) == null) p.SetValue(this, "");
         LibraryFolders = Library.LibraryFolder.Format(Library.LibraryFolder.Parse(LibraryFolders));   // 못 믿을 줄은 버리고 경로를 다듬음
         ArtistRoots = Library.ArtistLibrary.FormatRoots(Library.ArtistLibrary.ParseRoots(ArtistRoots));   // 경로를 다듬고 빈 줄·겹친 줄은 버림
+        // 빈 언어 폴더 이름은 기본 이름으로 (겹침·못 쓰는 글자는 러너와 설정 창이 막음)
+        if (LanguageJapaneseName.Trim().Length == 0) LanguageJapaneseName = Library.LanguageNames.Default.Japanese;
+        if (LanguageChineseName.Trim().Length == 0) LanguageChineseName = Library.LanguageNames.Default.Chinese;
+        if (LanguageEnglishName.Trim().Length == 0) LanguageEnglishName = Library.LanguageNames.Default.English;
         MinSharedPercent = Math.Clamp(MinSharedPercent, 50, 100);
         if (Theme is not ("Light" or "Dark")) Theme = "Light";
         if (UiLanguage is not ("ko" or "en" or "ja")) UiLanguage = "";   // 모르는 값 = 안 고름 (Windows 언어를 따름)
