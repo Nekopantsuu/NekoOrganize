@@ -49,6 +49,15 @@ If you keep each artist in a folder split into `미번역` (untranslated) · `�
 - Uncensored and censored copies of the same work are collected in a `학습` (Training) folder, with the page pairs written to `pairs.json` (you can turn this off in Settings).
 - Change the version folder names (such as `번역완` or `무삭제`) in Settings.
 
+### Merge series (experimental)
+
+To merge a series that was downloaded as separate volumes into one folder, turn on **⚙ Settings → 📚 Merge series**. It works only while artist folder mode is on, and it is off by default.
+
+- **[📚 Find series]** groups books in the same folder that share a title and differ only in the volume mark (`2` · `3`, parts, extras). Translated and untranslated books are grouped separately.
+- They are found by name, so they can be wrong. Select a row to see the first pages of each volume and check only the right ones.
+- **[📚 Merge series]** moves the pages of the volumes into one folder named after the series. Pages are renamed to volume-page numbers such as `1-001`, `2-001`, and the emptied volume folders are removed. No picture is deleted.
+- If two volumes have the same number, or some volumes have the same pictures, the series is left unchecked as "check needed".
+
 ### Sort by language (experimental)
 
 To tell translated works apart without opening the pictures, turn on **⚙ Settings → 🌐 Sort by language**. It works only while artist folder mode is on, and it is off by default.
