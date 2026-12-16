@@ -116,6 +116,17 @@
                     </StackPanel>
                 </Border>
 
+                <Border Style="{StaticResource SideCard}">
+                    <StackPanel>
+                        <Border Style="{StaticResource SideCardHead}"><TextBlock Style="{StaticResource SideTitle}" Text="📚 시리즈 합치기 (시험 중)"/></Border>
+                        <StackPanel Style="{StaticResource SideBody}">
+                            <ui:ToggleSwitch x:Name="SwSeriesMerge" Content="시리즈 합치기를 쓴다냥" Foreground="{DynamicResource NekoText}"/>
+                            <TextBlock Style="{StaticResource HintText}" Margin="0,6,0,4"
+                                       Text="같은 폴더 안에서 제목이 같고 권만 다른 작품(1·2·3권, 상·하, 특별편)을 찾아 한 폴더로 합친다냥. 번역과 미번역은 따로 묶는다냥. 이름으로 찾는 것이라 목록에서 그림을 보고 체크한 것만 합친다냥. 작가 폴더 방식을 켠 동안만 메인 창에 단추가 나온다냥."/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
                 <UniformGrid Columns="2" Rows="1">
                     <Border Style="{StaticResource SideCard}" Margin="0,0,5,10">
                         <StackPanel>

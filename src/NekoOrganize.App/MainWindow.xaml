@@ -196,6 +196,10 @@
                            Margin="0,6,0,0" Padding="22,6" HorizontalAlignment="Stretch"
                            Content="🌐 언어로 나누기"
                            ToolTip="말풍선의 글을 읽어 번역본인지 가려낸다냥 (시험 중). 찾기만 하고 아무것도 옮기지 않는다냥"/>
+                <ui:Button x:Name="BtnSeries" Click="BtnSeries_Click" Visibility="Collapsed"
+                           Margin="0,6,0,0" Padding="22,6" HorizontalAlignment="Stretch"
+                           Content="📚 시리즈 찾기"
+                           ToolTip="같은 폴더 안에서 제목이 같고 권만 다른 작품을 찾는다냥 (시험 중). 찾기만 하고 아무것도 옮기지 않는다냥"/>
                 <ui:Button x:Name="BtnStop" Click="BtnStop_Click" IsEnabled="False"
                            Margin="0,6,0,0" Padding="22,6" HorizontalAlignment="Stretch"
                            Content="멈추기"/>
@@ -391,6 +395,94 @@
                         </ListView>
                     </DockPanel>
                 </TabItem>
+                <!-- 시리즈 합치기(시험 중)의 목록 + 고른 시리즈의 권 미리보기 (MainWindow.Series.cs) -->
+                <TabItem x:Name="TabSeries" Header="시리즈" Visibility="Collapsed">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="5*" MinWidth="460"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="3*" MinWidth="260"/>
+                        </Grid.ColumnDefinitions>
+                        <DockPanel Grid.Column="0">
+                            <TextBlock DockPanel.Dock="Top" Style="{StaticResource HintText}" Margin="8,6,8,6"
+                                       Text="이름으로 찾은 시리즈 후보다냥. 줄을 고르면 오른쪽에 권마다 앞쪽 그림이 나온다냥 — 보고 맞는 것만 체크해서 [시리즈 합치기]를 누르라냥"/>
+                            <ListView x:Name="SeriesList" Background="Transparent" BorderThickness="0"
+                                      SelectionMode="Single" ItemContainerStyle="{StaticResource PlanRowStyle}"
+                                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                      SelectionChanged="SeriesList_SelectionChanged" MouseDoubleClick="SeriesList_MouseDoubleClick">
+                                <ListView.GroupStyle>
+                                    <GroupStyle>
+                                        <GroupStyle.HeaderTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14" Margin="6,10,0,4"/>
+                                            </DataTemplate>
+                                        </GroupStyle.HeaderTemplate>
+                                    </GroupStyle>
+                                </ListView.GroupStyle>
+                                <ListView.View>
+                                    <GridView>
+                                        <GridViewColumn Header="처리" Width="170">
+                                            <GridViewColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <CheckBox IsChecked="{Binding Checked, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" MinWidth="0" Padding="0" Margin="0,0,4,0"
+                                                                  Visibility="{Binding CanMerge, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding ActionText}" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <GridViewColumn x:Name="ColSeriesTitle" Header="시리즈" Width="260">
+                                            <GridViewColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Title}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis"/>
+                                                </DataTemplate>
+                                            </GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <GridViewColumn Header="권" Width="54" DisplayMemberBinding="{Binding Volumes}"/>
+                                        <GridViewColumn Header="쪽" Width="64" DisplayMemberBinding="{Binding Pages}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                        </DockPanel>
+                        <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent"/>
+                        <Border Grid.Column="2" Background="{DynamicResource NekoCanvas}" CornerRadius="0"
+                                BorderBrush="{DynamicResource NekoStroke}" BorderThickness="2">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Top" Background="{DynamicResource NekoStroke}" Padding="8,4">
+                                    <TextBlock Foreground="{DynamicResource NekoBg}" FontWeight="Bold" FontSize="12" TextWrapping="Wrap"
+                                               Text="{Binding SelectedItem.Place, ElementName=SeriesList, FallbackValue=''}"/>
+                                </Border>
+                                <!-- 고른 시리즈가 왜 그 처리인지 (합치다 실패했으면 그 까닭) -->
+                                <TextBlock DockPanel.Dock="Top" Margin="8,8,8,0" TextWrapping="Wrap" Foreground="{DynamicResource NekoText}"
+                                           Text="{Binding SelectedItem.Status, ElementName=SeriesList}"/>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="8">
+                                    <ItemsControl x:Name="SeriesVolumes">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="0,0,0,12">
+                                                    <TextBlock Text="{Binding Label}" ToolTip="{Binding Path}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="12"
+                                                               Foreground="{DynamicResource NekoText}" Margin="0,0,0,4"/>
+                                                    <UniformGrid Columns="3">
+                                                        <Border Background="{DynamicResource NekoBg}" BorderBrush="{DynamicResource NekoStroke}" BorderThickness="1.5" MinHeight="60" Margin="0,0,3,0">
+                                                            <Image Source="{Binding First}" Stretch="Uniform" MaxHeight="180" Margin="1"/>
+                                                        </Border>
+                                                        <Border Background="{DynamicResource NekoBg}" BorderBrush="{DynamicResource NekoStroke}" BorderThickness="1.5" MinHeight="60" Margin="3,0,3,0">
+                                                            <Image Source="{Binding Second}" Stretch="Uniform" MaxHeight="180" Margin="1"/>
+                                                        </Border>
+                                                        <Border Background="{DynamicResource NekoBg}" BorderBrush="{DynamicResource NekoStroke}" BorderThickness="1.5" MinHeight="60" Margin="3,0,0,0">
+                                                            <Image Source="{Binding Third}" Stretch="Uniform" MaxHeight="180" Margin="1"/>
+                                                        </Border>
+                                                    </UniformGrid>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
                 <TabItem x:Name="TabSkipped" Header="건너뛴 작품">
                     <ListView x:Name="SkipList" Background="Transparent" BorderThickness="0" MouseDoubleClick="SkipList_MouseDoubleClick">
                         <ListView.View>
@@ -444,6 +536,9 @@
                     <ui:Button x:Name="BtnApplyLanguage" Content="🌐 언어 정리" Click="BtnApplyLanguage_Click" Padding="14,6" Margin="8,0,0,0"
                                Appearance="Caution" IsEnabled="False" Visibility="Collapsed"
                                ToolTip="체크한 줄의 작품을 읽은 언어의 폴더로 옮긴다냥. 지우지도 덮지도 않는다냥"/>
+                    <ui:Button x:Name="BtnApplySeries" Content="📚 시리즈 합치기" Click="BtnApplySeries_Click" Padding="14,6" Margin="8,0,0,0"
+                               Appearance="Caution" IsEnabled="False" Visibility="Collapsed"
+                               ToolTip="체크한 시리즈의 권들을 시리즈마다 한 폴더로 합친다냥. 그림은 지우지 않는다냥"/>
                     <ui:Button x:Name="BtnUpdate" Content="🎀 새 버전!" Click="BtnUpdate_Click"
                                Appearance="Caution" Padding="14,6" Margin="8,0,0,0" Visibility="Collapsed"/>
                 </WrapPanel>

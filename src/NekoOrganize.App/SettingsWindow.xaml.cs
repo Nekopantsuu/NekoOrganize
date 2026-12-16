@@ -30,6 +30,7 @@ public partial class SettingsWindow
         TxtArtistUncensored.Text = s.ArtistUncensoredNames;
         SwTrainingPairs.IsChecked = s.CollectTrainingPairs;
         SwLanguageSort.IsChecked = s.UseLanguageSort;
+        SwSeriesMerge.IsChecked = s.UseSeriesMerge;
         TxtLanguageJapanese.Text = s.LanguageJapaneseName;
         TxtLanguageChinese.Text = s.LanguageChineseName;
         TxtLanguageEnglish.Text = s.LanguageEnglishName;
@@ -71,6 +72,7 @@ public partial class SettingsWindow
         s.ArtistUncensoredNames = TxtArtistUncensored.Text.Trim();
         s.CollectTrainingPairs = SwTrainingPairs.IsChecked == true;
         s.UseLanguageSort = SwLanguageSort.IsChecked == true;
+        s.UseSeriesMerge = SwSeriesMerge.IsChecked == true;
         s.LanguageJapaneseName = languages.Japanese;
         s.LanguageChineseName = languages.Chinese;
         s.LanguageEnglishName = languages.English;

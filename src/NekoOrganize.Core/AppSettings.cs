@@ -46,6 +46,13 @@ public class AppSettings
     /// <summary>미번역 아래 영어 작품 폴더의 이름</summary>
     public string LanguageEnglishName { get; set; } = "영어";   // loc:none
 
+    // ── 시리즈 합치기 (시험 중) ──────────────────────────────
+    /// <summary>시리즈 합치기를 씀 (시험 중). 모음 폴더와 판 폴더 이름은 작가 폴더 방식의 칸을 같이 씀</summary>
+    public bool UseSeriesMerge { get; set; } = false;
+    /// <summary>시리즈 합치기가 실제로 켜졌는지 (작가 폴더 방식 안에서만 씀)</summary>
+    [JsonIgnore]
+    public bool SeriesMergeOn => UseArtistMode && UseSeriesMerge;
+
     // ── 정리 ──────────────────────────────────────────────────
     /// <summary>[중복 정리]가 치운 작품을 보관 폴더에 두지 않고 바로 영구 삭제함 (기존 방식에서만. 되살릴 수 없어 기본 끔)</summary>
     public bool DeleteRemovedBooks { get; set; } = false;

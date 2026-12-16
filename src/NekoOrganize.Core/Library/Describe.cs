@@ -145,6 +145,29 @@ public static class Describe
         return plan.Skipped.Count > 0 ? found + Loc.F($" · 건너뛴 작품 {plan.Skipped.Count}편") : found;
     }
 
+    /// <summary>시리즈 후보가 왜 그 처리인지 (권 수·쪽 수, 확인이 필요한 까닭)</summary>
+    public static string Reason(SeriesGroup group) => group.Review switch
+    {
+        SeriesReview.Tied => Loc.T("NekoManga 결과가 얽힌 권이 있어 합치지 않는다냥"),
+        SeriesReview.SameNumber => Loc.T("같은 번호의 권이 둘 이상이다냥 — 같은 권을 두 번 받은 것일 수 있으니 보고 골라 줘냥"),
+        SeriesReview.NoOrder => Loc.T("번호 없는 권이 둘 이상이라 차례를 모른다냥 — 이름순으로 넣으니 보고 골라 줘냥"),
+        SeriesReview.SamePictures => Loc.T("그림이 같은 권이 섞여 있다냥 — 합치면 같은 쪽이 두 번 들어가니 먼저 중복을 정리해 줘냥"),
+        SeriesReview.OtherContent => Loc.T("권 폴더에 쪽 말고 다른 것(다른 작품·딸린 파일)이 있어 합치지 않는다냥"),
+        SeriesReview.TargetExists => Loc.T("합칠 자리에 같은 이름의 폴더가 이미 있어 합치지 않는다냥"),
+        SeriesReview.LongPath => Loc.F($"합치면 경로가 {HoldFolder.MaxExplorerPath}자를 넘어 합치지 않는다냥 — 폴더 이름을 줄여 줘냥"),
+        _ => Loc.F($"권 {group.Volumes.Count}개 · {group.Pages}쪽을 이 차례로 한 폴더에 넣는다냥"),
+    };
+
+    /// <summary>시리즈 미리보기의 권 이름표 ("1권 · 40쪽 · 폴더 이름", 특별편은 "특별편")</summary>
+    /// <param name="order">합치는 차례 (1부터)</param>
+    public static string Volume(SeriesVolume volume, int order) => volume.Special
+        ? Loc.F($"{order}번째 · 특별편 · {volume.Book.Pages.Count}쪽 · {volume.Book.Name}")
+        : Loc.F($"{order}번째 · {volume.Book.Pages.Count}쪽 · {volume.Book.Name}");
+
+    /// <summary>시리즈 찾기 결과 한 줄 요약</summary>
+    public static string Summary(SeriesPlan plan) =>
+        Loc.F($"시리즈 {plan.Groups.Count}개를 찾았다냥 — 바로 합칠 수 있는 것 {plan.Groups.Count(g => !g.NeedsReview)}개 · 확인 필요 {plan.Groups.Count(g => g.NeedsReview && !g.Blocked)}개 · 합칠 수 없는 것 {plan.Groups.Count(g => g.Blocked)}개");
+
     /// <summary>읽은 언어의 이름 (목록의 칸)</summary>
     public static string Language(BookLanguage language) => language switch
     {

@@ -28,6 +28,7 @@ public partial class MainWindow
         BtnApply.IsEnabled = _cts == null && PlanIsCurrent && _rows.Any(r => r.WillRemove);
         PlanList.Opacity = PlanIsStale ? 0.5 : 1;   // 옛 목록은 흐리게
         RefreshLanguageUi();
+        RefreshSeriesUi();
     }
 
     /// <summary>지금 목록이 지금의 라이브러리 폴더·설정으로 찾은 것인지</summary>

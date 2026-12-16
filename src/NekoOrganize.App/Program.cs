@@ -39,6 +39,14 @@ public static class Program
 
         // 언어로 나누기의 찾기를 창 없이 돌림: NekoOrganize.exe --run-language <모음 폴더> … [--get-models] [--apply]
         // 로그는 <첫 모음 폴더>.runlog.txt — 작품마다 문자별 글자 수·판정·걸린 시간. --get-models면 없는 모델을 받음. --apply면 확실한 줄을 묻지 않고 옮김
+        // 시리즈 합치기의 찾기를 창 없이 돌림: NekoOrganize.exe --run-series <모음 폴더> … [--apply]
+        // 로그는 <첫 모음 폴더>.runlog.txt. --apply면 걸리는 것이 없는 시리즈를 묻지 않고 합침
+        var seriesIdx = Array.IndexOf(args, "--run-series");
+        if (seriesIdx >= 0)
+        {
+            RunSeriesHeadless(args.Skip(seriesIdx + 1).TakeWhile(a => !a.StartsWith("--")).ToList(), apply: args.Contains("--apply"));
+            return;
+        }
         var languageIdx = Array.IndexOf(args, "--run-language");
         if (languageIdx >= 0 && languageIdx + 1 < args.Length)
         {
@@ -176,6 +184,42 @@ public static class Program
                 var todo = plan.Moves.Where(m => !m.NeedsReview).ToList();
                 var result = runner.ApplyArtistAsync(plan, todo, progress, CancellationToken.None).GetAwaiter().GetResult();
                 Line($"APPLY moved {result.Moved} failed {result.Failed} review-skipped {plan.Moves.Count() - todo.Count} | {string.Join(" ; ", result.RunDirs)}");
+            }
+            Line("RUN OK");
+        }
+        catch (Exception ex) { Line($"RUN FAIL: {ex}"); }
+    }
+
+    /// <summary>창 없이 시리즈 합치기의 찾기를 돌리고 로그를 남김</summary>
+    /// <param name="rootArgs">모음 폴더 인자들</param>
+    /// <param name="apply">true면 확인 필요가 아닌 시리즈를 묻지 않고 합침</param>
+    private static void RunSeriesHeadless(List<string> rootArgs, bool apply)
+    {
+        var roots = rootArgs.Select(r => LibraryFolder.Normalize(Path.GetFullPath(r))).Where(r => r.Length > 0).ToList();
+        var logPath = (roots.Count > 0 ? roots[0] : Path.GetFullPath("nekoorganize")) + ".runlog.txt";
+        using var log = new StreamWriter(logPath, false, System.Text.Encoding.UTF8) { AutoFlush = true };
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        void Line(string text) { lock (log) log.WriteLine($"[{sw.Elapsed:mm\\:ss}] {text}"); }
+        try
+        {
+            if (roots.Count == 0) throw new ArgumentException("인자는 모음 폴더 경로들이다");
+            // 지금 설정에 모음 폴더만 인자로 바꿔 돎 (저장 안 함)
+            var settings = AppSettings.Load();
+            settings.ArtistRoots = ArtistLibrary.FormatRoots(roots);
+            using var runner = new PipelineRunner(settings);
+            var progress = new SyncProgress(p => { if (p.Item != null && p.Error != null) Line($"FAILED {p.Item} | {p.Error}"); });
+            var plan = runner.RunSeriesAsync(roots, progress, CancellationToken.None).GetAwaiter().GetResult();
+            foreach (var g in plan.Groups)
+            {
+                Line($"SERIES {g.Review} | {g.Volumes.Count} volumes | {g.Pages}p | {g.Target}");
+                foreach (var v in g.Volumes) Line($"  VOLUME {(v.Special ? "special" : v.Number?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-")} | {v.Book.Pages.Count}p | {v.Book.Path}");
+            }
+            Line($"GROUPS {plan.Groups.Count} | READY {plan.Groups.Count(g => !g.NeedsReview)} | REVIEW {plan.Groups.Count(g => g.NeedsReview && !g.Blocked)} | BLOCKED {plan.Groups.Count(g => g.Blocked)} | PROBLEMS {runner.Problems.Count}");
+            foreach (var p in runner.Problems) Line($"PROBLEM {p.Path} | {p.Message}");
+            if (apply)
+            {
+                var result = runner.ApplySeriesAsync(plan, [.. plan.Groups.Where(g => !g.NeedsReview)], progress, CancellationToken.None).GetAwaiter().GetResult();
+                Line($"APPLY merged {result.Moved} failed {result.Failed} | {string.Join(" ; ", result.RunDirs)}");
             }
             Line("RUN OK");
         }

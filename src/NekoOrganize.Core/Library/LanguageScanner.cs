@@ -16,10 +16,11 @@ public static class LanguageScanner
     /// <param name="tags">이름 낱말 규칙 (훑기가 요구함 — 판정에는 안 씀)</param>
     /// <param name="problems">못 읽은 폴더를 여기에 더함</param>
     /// <param name="found">작품을 찾을 때마다 찾은 수를 알림</param>
+    /// <param name="everyClass">true면 무검열 판 폴더의 작품도 넣음 (시리즈 합치기가 씀 — InRaw는 미번역 판 폴더일 때만 true)</param>
     /// <returns>작품들 (경로 순). NekoManga 결과 폴더 자신은 작품이 아니라 안 들어감</returns>
     /// <remarks>결과가 얽힌 작품(Held): 안에 결과 폴더가 있음 · 어떤 결과의 owner가 원본으로 가리킴 · 결과 기록을 못 읽어 결과인지 모름 · 어떤 결과의 owner를 못 읽음(원본을 몰라 이 작가의 작품 전부).
     /// 끝난 결과든 번역 중이든 같음 — 묶기에 기대지 않고 훑을 때 바로 판단함</remarks>
-    public static IReadOnlyList<LanguageBook> Scan(ArtistFolder artist, NameTags tags, ICollection<ScanProblem> problems, Action<int>? found = null, CancellationToken ct = default)
+    public static IReadOnlyList<LanguageBook> Scan(ArtistFolder artist, NameTags tags, ICollection<ScanProblem> problems, Action<int>? found = null, CancellationToken ct = default, bool everyClass = false)
     {
         // 결과가 어느 판 폴더에 있든 원본을 가리킬 수 있어 판 폴더를 전부 훑음
         var resultFolders = new List<string>();
@@ -67,7 +68,7 @@ public static class LanguageScanner
         foreach (var book in books)
         {
             // 무검열 판 폴더의 작품은 대상이 아님
-            if (!classOf.TryGetValue(book.Root, out var folderClass) || folderClass is not (BookClass.Raw or BookClass.Translated)) continue;
+            if (!classOf.TryGetValue(book.Root, out var folderClass) || (!everyClass && folderClass is not (BookClass.Raw or BookClass.Translated))) continue;
             bool tied = holdAll || held.Contains(book.Path) || resultFolders.Any(r => IsUnder(r, book.Path));
             items.Add(new LanguageBook(book, folderClass == BookClass.Raw, tied));
         }
