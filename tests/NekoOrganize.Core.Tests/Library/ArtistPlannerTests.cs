@@ -334,6 +334,26 @@ public class ArtistPlannerTests
     }
 
     [Fact]
+    public void Decide_VersionLeavingWithoutAComparison_NeedsReview()
+    {
+        // 맞댄 결과 없이 떠나는 판(owner로 이어진 원본 아님)은 이 판에만 있는 쪽을 셀 수 없음 → 체크를 풀어 둠
+        var t = Shelf("t", ShelfKind.Copy, BookClass.Translated, Ids(1, 10));
+        var r = Shelf("r", ShelfKind.Copy, BookClass.Raw, Ids(1, 10), "미번역");
+
+        var items = ArtistPlanner.Decide([t, r], (x, y) => x == 1 && y == 0, (_, _) => null, collectTraining: true);
+
+        Assert.Equal(ArtistAction.ToDone, items.Single(i => i.Item.Book.Name == "t").Action);
+        var leaving = items.Single(i => i.Item.Book.Name == "r");
+        Assert.Equal(ArtistAction.ToDuplicate, leaving.Action);
+        Assert.Equal("t", leaving.Keeper!.Name);
+        Assert.Null(leaving.Match);
+        Assert.False(leaving.Linked);
+        Assert.False(leaving.Review);
+        Assert.Equal(0, leaving.OnlyHere);   // 맞댄 결과가 없으면 쪽 수 규칙(ReviewAbove)으로는 못 잡음
+        Assert.True(leaving.NeedsReview);
+    }
+
+    [Fact]
     public void Decide_SourceOfAFinishedResult_LeavesWithIt_EvenWithoutAPictureMatch()
     {
         // 번역으로 그림이 많이 바뀌어 지문으로 안 맞아도 결과 + 원본 → 원본은 중복 (둘 다 완료로 가면 같은 이름이라 매번 실패)
@@ -347,6 +367,21 @@ public class ArtistPlannerTests
         Assert.Equal(ArtistAction.ToDuplicate, source.Action);
         Assert.Equal("r_neko", source.Keeper!.Name);
         Assert.False(source.NeedsReview);
+    }
+
+    [Fact]
+    public void Decide_SourceOfAnInProgressResult_StaysWithIt_EvenWithoutTheBusyMark()
+    {
+        // Plan이 원본에 미리 다는 Busy 없이도 번역 중인 결과의 원본은 후보가 아님 — Decide 혼자서도 결과와 함께 그대로 둠
+        var r = Shelf("r", ShelfKind.Copy, BookClass.Raw, Ids(1, 6), "미번역");
+        var result = Shelf("r_neko", ShelfKind.Result, BookClass.Translated, Ids(1, 6), "미번역", state: NekoState.InProgress, sourceName: "r", sourceOrigin: "미번역");
+
+        var items = ArtistPlanner.Decide([r, result], (_, _) => false, (_, _) => null, collectTraining: true);
+
+        Assert.False(r.Item.Busy);   // Plan을 안 거침 — 원본을 붙잡는 것은 Decide의 규칙뿐
+        Assert.Equal(ArtistAction.InProgress, items.Single(i => i.Item.Book.Name == "r").Action);
+        Assert.Equal(ArtistAction.InProgress, items.Single(i => i.Item.Book.Name == "r_neko").Action);
+        Assert.DoesNotContain(items, i => i.Moves);
     }
 
     [Fact]
