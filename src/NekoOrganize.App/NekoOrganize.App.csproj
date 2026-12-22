@@ -10,7 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- 버전 = 릴리스 태그(vX.Y.Z). 릴리스 워크플로가 /p:Version으로 덮어씀 -->
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
     <!-- 진입점은 Program.Main (설치·업데이트 훅과 진단 인자를 창보다 먼저 처리) -->
     <StartupObject>NekoOrganize.App.Program</StartupObject>
   </PropertyGroup>
