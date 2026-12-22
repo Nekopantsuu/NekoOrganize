@@ -240,6 +240,28 @@ public class PipelineRunnerLanguageTests
     }
 
     [Fact]
+    public async Task RunLanguage_SavesWhatItReadEveryFewBooks_NotOnlyAtTheEnd()
+    {
+        // 읽기가 오래 걸림 → 앱이 강제로 꺼져도 읽은 만큼은 남게 몇 편마다 캐시를 씀
+        using var t = new TempDir();
+        for (int i = 0; i < 12; i++) MakeFakeBook(t.At("root", "A", "번역", $"ko_{i:00}"), i * 10 + 1, 3);
+        var cacheFile = t.At("cache", "languages.json");
+        var books = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int onDisk = -1;
+        using var runner = LanguageRunner(t, page =>
+        {
+            // 11번째 작품을 읽기 시작할 때 파일에 적힌 작품 수를 잼
+            if (books.Add(Path.GetDirectoryName(page)!) && books.Count == 11)
+                onDisk = File.Exists(cacheFile) ? System.Text.Json.JsonDocument.Parse(File.ReadAllText(cacheFile)).RootElement.EnumerateObject().Count() : 0;
+            return ByFolderName(page);
+        });
+
+        await runner.RunLanguageAsync(new ListProgress(), CancellationToken.None);
+
+        Assert.True(onDisk >= PipelineRunner.LanguageSaveEvery, $"11번째 작품을 읽기 시작할 때 캐시 파일에 {onDisk}편");
+    }
+
+    [Fact]
     public async Task RunLanguage_NoCollectionFolder_IsRefused()
     {
         using var t = new TempDir();

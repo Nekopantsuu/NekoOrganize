@@ -21,6 +21,8 @@ public enum SeriesReview
     TargetExists,
     /// <summary>합치면 경로가 너무 길어짐</summary>
     LongPath,
+    /// <summary>전에 합쳤다가 푼 시리즈일 수 있음 (푼 기록에 있거나 푼 기록을 못 읽음 — 다시 합칠지 사용자가 봄)</summary>
+    Undone,
 }
 
 /// <summary>시리즈의 한 권</summary>
@@ -52,6 +54,9 @@ public sealed record SeriesGroup(string Artist, string Title, IReadOnlyList<Seri
 /// <param name="Basis">이 계획을 만든 바탕 (BasisOf의 글). 모르면 빈 글</param>
 public sealed record SeriesPlan(IReadOnlyList<SeriesGroup> Groups, string Basis = "")
 {
+    /// <summary>기록에서 찾은 합친 시리즈 (풀기 줄 — 막힌 것도 까닭과 함께 보임)</summary>
+    public IReadOnlyList<SeriesUndo> Undos { get; init; } = [];
+
     /// <summary>계획의 바탕(모음 폴더, 판 폴더 이름, 이름 낱말)을 한 글로 적음</summary>
     public static string BasisOf(AppSettings s) => BasisOf(ArtistLibrary.ParseRoots(s.ArtistRoots), s);
 
@@ -77,9 +82,10 @@ public static class SeriesPlanner
     /// <param name="samePictures">그 작품들 가운데 그림이 같은 것이 있는지</param>
     /// <param name="exists">그 경로에 폴더나 파일이 있는지</param>
     /// <param name="hasOther">그 작품 폴더에 쪽 말고 다른 것이 있는지</param>
+    /// <param name="undone">그 권 폴더가 전에 합쳤다가 푼 시리즈의 권인지 (없으면 아무것도 푼 적 없음)</param>
     /// <returns>권이 둘 이상인 후보 (자리의 경로 순). 번역·미번역, 언어 폴더가 다르면 폴더가 달라 같이 묶이지 않음</returns>
     public static IReadOnlyList<SeriesGroup> Plan(string artist, IReadOnlyList<LanguageBook> books,
-        Func<IReadOnlyList<Book>, bool> samePictures, Func<string, bool> exists, Func<string, bool> hasOther)
+        Func<IReadOnlyList<Book>, bool> samePictures, Func<string, bool> exists, Func<string, bool> hasOther, Func<string, bool>? undone = null)
     {
         var groups = new List<SeriesGroup>();
         var named = books.Where(b => !string.Equals(b.Book.Path, b.Book.Root, StringComparison.OrdinalIgnoreCase))
@@ -105,6 +111,7 @@ public static class SeriesPlanner
             else if (volumes.Any(v => hasOther(v.Book.Path))) review = SeriesReview.OtherContent;
             else if (exists(target)) review = SeriesReview.TargetExists;
             else if (FileNames(volumes).SelectMany(v => v).Any(n => target.Length + 1 + n.To.Length >= HoldFolder.MaxExplorerPath)) review = SeriesReview.LongPath;
+            else if (undone != null && volumes.Any(v => undone(v.Book.Path))) review = SeriesReview.Undone;   // 막지는 않고 체크만 풂
             groups.Add(new SeriesGroup(artist, first.Name.Title, volumes, target, review));
         }
         groups.Sort((a, b) => string.Compare(a.Target, b.Target, StringComparison.OrdinalIgnoreCase));

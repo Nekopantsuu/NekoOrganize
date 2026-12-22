@@ -105,6 +105,85 @@ public class ArtistLibraryTests
     }
 
     [Fact]
+    public void Find_ALooseWork_GetsTheOneArtistFolderWithThatArtist()
+    {
+        // 모음 폴더에 막 받은 작품: 이름 맨 앞의 [작가]와 같은 [작가]의 작품이 든 작가 폴더가 꼭 하나면 짐작으로 붙임 (옮기지는 않음)
+        using var t = new TempDir();
+        Dirs(t, "root/A/번역/[도지로] 예전 작품", "root/B/번역/[딴사람] 다른 작품", "root/[도지로] 새 작품");
+        var problems = new List<ScanProblem>();
+
+        ArtistLibrary.Find([t.At("root")], Names(), problems, guess: true);
+
+        Assert.Equal([new ScanProblem(t.At("root", "[도지로] 새 작품"), NoClassText, new ArtistGuess("도지로", t.At("root", "A")))], problems);
+    }
+
+    [Fact]
+    public void Find_ALooseWork_MatchesAnArtistFolderNamedLikeIt()
+    {
+        using var t = new TempDir();
+        Dirs(t, "root/도지로/미번역", "root/[도지로] 새 작품");
+        var problems = new List<ScanProblem>();
+
+        ArtistLibrary.Find([t.At("root")], Names(), problems, guess: true);
+
+        Assert.Equal(new ArtistGuess("도지로", t.At("root", "도지로")), Assert.Single(problems).Guess);
+    }
+
+    [Fact]
+    public void Find_ALooseWork_TwoMatchingArtists_GetsNoGuess()
+    {
+        // 같은 [작가]가 두 작가 폴더에 있으면 어느 쪽인지 모름 → 아무것도 안 붙임
+        using var t = new TempDir();
+        Dirs(t, "root/A/번역/[도지로] 하나", "root/B/미번역/[도지로] 둘", "root/[도지로] 새 작품");
+        var problems = new List<ScanProblem>();
+
+        ArtistLibrary.Find([t.At("root")], Names(), problems, guess: true);
+
+        Assert.Null(Assert.Single(problems).Guess);
+    }
+
+    [Fact]
+    public void Find_ALooseWorkWithoutAKnownArtist_GetsNoGuess()
+    {
+        // 맨 앞 괄호가 작가가 아니거나(맞는 작가 폴더 없음) [작가]가 맨 앞이 아니면 안 붙임
+        using var t = new TempDir();
+        Dirs(t, "root/A/번역/[도지로] 하나", "root/[Korean] 제목", "root/제목 [도지로]");
+        var problems = new List<ScanProblem>();
+
+        ArtistLibrary.Find([t.At("root")], Names(), problems, guess: true);
+
+        Assert.Equal(2, problems.Count);
+        Assert.All(problems, p => Assert.Null(p.Guess));
+    }
+
+    [Fact]
+    public void Find_GuessingKeepsTheProblemsInFolderNameOrder()
+    {
+        // 짐작은 모든 작가 폴더를 본 뒤에 붙지만 문제 줄의 차례는 폴더 이름 차례 그대로 (뒤에 오는 작가 폴더 안의 문제보다 앞)
+        using var t = new TempDir();
+        Dirs(t, "root/C 모음", "root/[도지로] 새 작품", "root/도지로/번역/[도지로] 하나", "root/도지로/기타");
+        var problems = new List<ScanProblem>();
+
+        ArtistLibrary.Find([t.At("root")], Names(), problems, guess: true);
+
+        Assert.Equal([t.At("root", "C 모음"), t.At("root", "[도지로] 새 작품"), t.At("root", "도지로", "기타")], problems.Select(p => p.Path));
+        Assert.Equal(t.At("root", "도지로"), problems[1].Guess?.Folder);
+    }
+
+    [Fact]
+    public void Find_WithoutAskingForGuesses_ReadsNoClassFolderAndAttachesNoGuess()
+    {
+        // 정리 직전 다시 훑기·보관 폴더 단추는 문제 줄을 안 보임 → 판 폴더 이름까지 읽는 짐작은 찾기만 함
+        using var t = new TempDir();
+        Dirs(t, "root/A/번역/[도지로] 예전 작품", "root/[도지로] 새 작품");
+        var problems = new List<ScanProblem>();
+
+        ArtistLibrary.Find([t.At("root")], Names(), problems);
+
+        Assert.Null(Assert.Single(problems).Guess);
+    }
+
+    [Fact]
     public void Find_SpecialAndSkippedFolders_AreNotClassesAndNotReported()
     {
         // 완료·중복·학습은 이 앱이 만드는 폴더, _nekoorg와 점 폴더는 훑지 않는 폴더 — 판 폴더도 모르는 폴더도 아님

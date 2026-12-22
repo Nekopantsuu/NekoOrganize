@@ -103,7 +103,7 @@ public partial class PipelineRunner(AppSettings settings) : IDisposable
     {
         Folders = folders,
         Tags = NameTags.From(settings),
-        Cache = FingerprintCache.Load(Path.Combine(CacheDirOverride ?? AppSettings.CacheDir, "pages.bin")),
+        Cache = FingerprintCache.Load(PrintsPath),
         Progress = progress,
         Ct = ct,
     };

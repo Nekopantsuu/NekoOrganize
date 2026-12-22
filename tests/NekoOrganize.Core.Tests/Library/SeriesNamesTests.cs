@@ -54,6 +54,15 @@ public class SeriesNamesTests
         Assert.Null(SeriesNames.Parse(name).Number);
     }
 
+    [Theory]
+    [InlineData("[도지로] 유료소녀 4 [Korean]", "도지로")]
+    [InlineData("(C99) [サークル (作者)] 題名", "サークル (作者)")]   // 서클 (작가) 꼴은 바깥 괄호 그대로
+    [InlineData("  [ 작가 ]  제목", "작가")]
+    [InlineData("題名 [作者]", "")]                                  // 맨 앞이 아님
+    [InlineData("(1234567) 題名", "")]
+    [InlineData("제목만", "")]
+    public void ArtistOf_ReadsOnlyTheLeadingBracket(string name, string expected) => Assert.Equal(expected, SeriesNames.ArtistOf(name));
+
     [Fact]
     public void Parse_DifferentTitles_HaveDifferentKeys_AndPunctuationDoesNotMatter()
     {

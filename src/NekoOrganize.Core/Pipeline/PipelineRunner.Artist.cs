@@ -51,7 +51,7 @@ public partial class PipelineRunner
         if (!roots.Any(Directory.Exists))
             throw new PipelineRefusedException(Loc.T("모음 폴더를 하나도 찾지 못했다냥 — 드라이브가 연결돼 있는지 봐 줘냥"));
         RefuseIfNoImageReader();
-        var artists = ArtistLibrary.Find(roots, ArtistNames.From(settings), _problems);
+        var artists = ArtistLibrary.Find(roots, ArtistNames.From(settings), _problems, guess: true);   // 문제 줄을 보이는 찾기만 짐작함
         if (artists.Count == 0)
             throw new PipelineRefusedException(Loc.T("작가 폴더를 찾지 못했다냥 — 모음 폴더 바로 아래에 미번역·번역·무검열 폴더가 든 작가 폴더가 있어야 한다냥"));
         var folders = artists.SelectMany(a => a.ClassFolders.Append(new LibraryFolder(BookClass.UncensoredTranslated, a.DonePath))).ToList();

@@ -68,6 +68,11 @@ public static partial class SeriesNames
         return new SeriesName(key, (artist.Length > 0 ? artist + " " : "") + title, number, special);
     }
 
+    /// <summary>폴더 이름 맨 앞의 [작가]를 읽음 (앞의 (행사명)은 건너뜀, [서클 (작가)]는 바깥 괄호 그대로)</summary>
+    /// <returns>괄호 안의 글 (다듬음). 맨 앞에 [작가]가 없으면 빈 글</returns>
+    internal static string ArtistOf(string folderName) =>
+        ArtistPrefix().Match(folderName) is { Success: true } m ? m.Groups[1].Value[1..^1].Trim() : "";
+
     /// <summary>상·중·하, 전편·후편, 로마 숫자의 차례</summary>
     private static double OrderOf(string word) => word.ToLowerInvariant() switch
     {

@@ -140,6 +140,78 @@ public class FingerprintCacheTests
     }
 
     [Fact]
+    public void Rename_MovesTheBooksPrints_AndSaveWritesThem()
+    {
+        // 정리가 작품을 옮기면 쪽 이름·크기·수정 시각은 그대로라 지문을 새 자리로 옮겨 적기만 하면 됨
+        using var t = new TempDir();
+        var path = t.At("pages.bin");
+        var cache = FingerprintCache.Load(path);
+        PageHash one = Picture(1), two = Picture(2);
+        cache.Store(@"D:\a\번역\X", [(Page("001.jpg"), one), (Page("002.jpg"), two)]);
+        Assert.True(cache.Save());
+
+        cache.Rename(@"D:\a\번역\X", @"D:\a\완료\X");
+
+        AssertSameHash(two, cache.Find(@"D:\a\완료\X", Page("002.jpg")));
+        Assert.Null(cache.Find(@"D:\a\번역\X", Page("001.jpg")));
+        Assert.True(cache.Save());
+        var back = FingerprintCache.Load(path);
+        AssertSameHash(one, back.Find(@"D:\a\완료\X", Page("001.jpg")));
+        Assert.Equal(2, back.Count);
+    }
+
+    [Fact]
+    public void Rename_AnUnknownBookOrTheSamePlace_ChangesNothing()
+    {
+        using var t = new TempDir();
+        var cache = FingerprintCache.Load(t.At("pages.bin"));
+        cache.Store(@"D:\a\X", [(Page("001.jpg"), Picture(1))]);
+        Assert.True(cache.Save());
+
+        cache.Rename(@"D:\a\없음", @"D:\a\완료\없음");
+        cache.Rename(@"D:\a\X", @"d:\A\x");                               // 대소문자만 다른 같은 자리
+
+        Assert.False(cache.Save());
+        Assert.NotNull(cache.Find(@"D:\a\X", Page("001.jpg")));
+    }
+
+    [Fact]
+    public void MoveFiles_RenamesPagesAcrossBooks_AndDropsEmptiedBooks()
+    {
+        // 시리즈 합치기: 권 둘의 쪽이 한 폴더로 가며 이름이 권-쪽 번호로 바뀜
+        using var t = new TempDir();
+        var cache = FingerprintCache.Load(t.At("pages.bin"));
+        PageHash p1 = Picture(1), p2 = Picture(2), p9 = Picture(9);
+        cache.Store(@"D:\a\Title 1", [(Page("p1.jpg"), p1), (Page("p2.jpg"), p2)]);
+        cache.Store(@"D:\a\Title 2", [(Page("p9.jpg", 77, 88), p9)]);
+        Assert.True(cache.Save());
+
+        cache.MoveFiles([(@"D:\a\Title 1\p1.jpg", @"D:\a\Title\1-001.jpg"), (@"D:\a\Title 1\p2.jpg", @"D:\a\Title\1-002.jpg"),
+                         (@"D:\a\Title 2\p9.jpg", @"D:\a\Title\2-001.jpg")]);
+
+        AssertSameHash(p1, cache.Find(@"D:\a\Title", Page("1-001.jpg")));
+        AssertSameHash(p9, cache.Find(@"D:\a\Title", Page("2-001.jpg", 77, 88)));
+        Assert.Null(cache.Find(@"D:\a\Title 1", Page("p1.jpg")));
+        Assert.Null(cache.Find(@"D:\a\Title 2", Page("p9.jpg", 77, 88)));
+        Assert.Equal(3, cache.Count);
+        Assert.True(cache.Save());
+    }
+
+    [Fact]
+    public void MoveFiles_APageWithNoPrint_IsSkipped()
+    {
+        using var t = new TempDir();
+        var cache = FingerprintCache.Load(t.At("pages.bin"));
+        cache.Store(@"D:\a\V", [(Page("p1.jpg"), Picture(1))]);
+
+        cache.MoveFiles([(@"D:\a\V\없는 쪽.jpg", @"D:\a\T\1-001.jpg"), (@"D:\a\V\p1.jpg", @"D:\a\T\1-002.jpg")]);
+
+        Assert.NotNull(cache.Find(@"D:\a\T", Page("1-002.jpg")));
+        Assert.Null(cache.Find(@"D:\a\T", Page("1-001.jpg")));
+        Assert.Equal(1, cache.Count);
+    }
+
+    [Fact]
     public void Prune_DropsBooksUnderTheScannedFoldersThatWereNotSeen_AndKeepsTheRest()
     {
         // 훑은 폴더 아래인데 이번에 안 보인 작품은 없어진 것이다. 훑지 않은 폴더(꺼 둔 드라이브)의 지문은 남긴다

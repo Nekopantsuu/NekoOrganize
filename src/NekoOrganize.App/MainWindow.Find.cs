@@ -69,6 +69,7 @@ public partial class MainWindow
         _rows.Clear();
         _skipped.Clear();
         _languageProblems.Clear();
+        _seriesProblems.Clear();
         GroupByArtist(false);
         for (int g = 0; g < plan.Groups.Count; g++)
         {
@@ -77,7 +78,7 @@ public partial class MainWindow
                 // 이 작품에만 있는 쪽이 여럿인 치움 줄은 체크를 풀어 둠 (사용자가 미리보기로 보고 고름)
                 _rows.Add(new PlanRow { Item = items[i], Group = g + 1, FirstInGroup = i == 0, Checked = items[i].Action == PlanAction.Remove && !items[i].NeedsReview, CheckedChanged = RefreshApplyButton });
         }
-        foreach (var problem in problems) _skipped.Add(new SkipRow { Path = problem.Path, Why = () => problem.Message });
+        foreach (var problem in problems) _skipped.Add(new SkipRow { Path = problem.Path, Why = () => Describe.Problem(problem) });
         foreach (var skipped in plan.Skipped) _skipped.Add(new SkipRow { Path = skipped.Book.Path, Why = () => Describe.Skip(skipped.Reason) });
 
         HintPane.Visibility = Visibility.Collapsed;
@@ -104,6 +105,7 @@ public partial class MainWindow
         _rows.Clear();
         _skipped.Clear();
         _languageProblems.Clear();
+        _seriesProblems.Clear();
         // 목록은 작가 → 묶음 → 줄 (작가 이름표와 작가마다의 묶음 번호는 계획이 정함)
         var listing = plan.Listing();
         for (int g = 0; g < plan.Groups.Count; g++)
@@ -115,7 +117,7 @@ public partial class MainWindow
                     Checked = items[i].Moves && !items[i].NeedsReview, CheckedChanged = RefreshApplyButton });
         }
         GroupByArtist(true);
-        foreach (var problem in problems) _skipped.Add(new SkipRow { Path = problem.Path, Why = () => problem.Message });
+        foreach (var problem in problems) _skipped.Add(new SkipRow { Path = problem.Path, Why = () => Describe.Problem(problem) });
         foreach (var skipped in plan.Skipped) _skipped.Add(new SkipRow { Path = skipped.Book.Path, Why = () => Describe.Skip(skipped.Reason) });
 
         HintPane.Visibility = Visibility.Collapsed;

@@ -1,29 +1,12 @@
 // 시리즈 합치기(시험 중): 같은 폴더 안의 같은 제목의 권들을 찾고(찾기 — 아무것도 안 옮김), 고른 시리즈의 쪽을 한 폴더로 이어 옮김(정리)
-using System.Text.Json;
 using NekoOrganize.Core.Library;
 
 namespace NekoOrganize.Core.Pipeline;
 
-/// <summary>합친 시리즈 하나의 기록 (되돌릴 때 봄)</summary>
-/// <param name="Target">합친 폴더</param>
-/// <param name="MergedAt">합친 시각</param>
-/// <param name="Files">쪽마다 합친 폴더에서의 이름과 원래 자리(전체 경로)</param>
-public sealed record SeriesRecord(string Target, string MergedAt, IReadOnlyList<SeriesFile> Files);
-
-/// <summary>합친 쪽 하나</summary>
-/// <param name="Name">합친 폴더에서의 이름</param>
-/// <param name="From">원래 자리 (전체 경로)</param>
-public sealed record SeriesFile(string Name, string From);
-
 public partial class PipelineRunner
 {
-    /// <summary>시리즈 합치기의 기록 파일 이름 (작가 폴더의 .nekoorg 안)</summary>
-    public const string SeriesRecordFile = "series.json";   // loc:none
-
     /// <summary>시험용: 쪽 파일을 옮기는 일을 대신함 (실패를 지어 넣음)</summary>
     internal Action<string, string>? SeriesMoveOverride { get; set; }
-
-    private static readonly JsonSerializerOptions SeriesJson = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>설정의 모음 폴더로 시리즈 후보를 찾음</summary>
     public Task<SeriesPlan> RunSeriesAsync(IProgress<JobProgress> progress, CancellationToken ct) =>
@@ -49,16 +32,20 @@ public partial class PipelineRunner
             shelves.Add((artist, books));
         }
         // 이름으로 먼저 묶고, 후보에 든 권만 지문을 뽑아 그림이 같은 권이 있는지 봄
+        // 합친 기록과 푼 기록 (작가마다 한 번 읽음 — 못 읽으면 문제 줄, 그 작가는 풀기 줄이 없음)
+        var history = shelves.ToDictionary(s => s.Artist.Path, s => ReadSeriesHistory(s.Artist.Path), StringComparer.OrdinalIgnoreCase);
         var byName = shelves.SelectMany(s => SeriesPlanner.Plan(s.Artist.Path, s.Books, _ => false, Exists, BookScanner.HasOtherContent)).ToList();
         var candidates = byName.SelectMany(g => g.Volumes.Select(v => v.Book)).ToList();
         // 가지치기 범위를 비운 공유 상태 — 일부 작품만 뽑으므로 다른 작품의 지문을 지우면 안 됨
         var prints = (await FingerprintAsync(ContextFor([], progress, ct), candidates)).ToDictionary(p => p.Book.Path, StringComparer.OrdinalIgnoreCase);
         bool SamePictures(IReadOnlyList<Book> books) =>
             DedupePlanner.Plan([.. books.Select(b => prints[b.Path])], settings.MinSharedPercent, ct).Groups.Count > 0;
-        var groups = shelves.SelectMany(s => SeriesPlanner.Plan(s.Artist.Path, s.Books, SamePictures, Exists, BookScanner.HasOtherContent)).ToList();
+        var groups = shelves.SelectMany(s => SeriesPlanner.Plan(s.Artist.Path, s.Books, SamePictures, Exists, BookScanner.HasOtherContent, history[s.Artist.Path].Undone)).ToList();
         groups.Sort((a, b) => string.Compare(a.Target, b.Target, StringComparison.OrdinalIgnoreCase));
+        // 기록에서 찾은 합친 시리즈 (막힌 것도 까닭과 함께 보임)
+        var undos = shelves.SelectMany(s => SeriesUndoPlanner.Plan(s.Artist.Path, history[s.Artist.Path].Records, s.Books, Exists, BookScanner.HasOtherContent, Occupied)).ToList();
         Report(cx, JobPhase.Plan, Loc.F($"다 찾았다냥 — 시리즈 {groups.Count}개"), 100);
-        return new SeriesPlan(groups, SeriesPlan.BasisOf(roots, settings));
+        return new SeriesPlan(groups, SeriesPlan.BasisOf(roots, settings)) { Undos = undos };
 
         static bool Exists(string path) => Directory.Exists(path) || File.Exists(path);
     }
@@ -70,14 +57,48 @@ public partial class PipelineRunner
     /// <returns>합친 시리즈 수·못 합친 수·쓴 기록 폴더</returns>
     /// <remarks>시리즈마다 한 덩어리: 합치기 직전에 작가 폴더를 다시 훑어 모든 권이 그대로일 때만 옮기고, 한 쪽이라도 못 옮기면 옮긴 쪽을 제자리로 되돌림.
     /// 쪽을 다 옮겨 빈 권 폴더만 지움. 계획을 만든 뒤 설정이 바뀌었으면 PipelineRefusedException</remarks>
-    public Task<ApplyResult> ApplySeriesAsync(SeriesPlan plan, IReadOnlyList<SeriesGroup> chosen, IProgress<JobProgress> progress, CancellationToken ct)
+    public Task<ApplyResult> ApplySeriesAsync(SeriesPlan plan, IReadOnlyList<SeriesGroup> chosen, IProgress<JobProgress> progress, CancellationToken ct) =>
+        ApplySeriesAsync(plan, chosen, [], progress, ct);
+
+    /// <summary>시리즈 계획에서 사용자가 고른 시리즈를 풀고(먼저) 합침</summary>
+    /// <param name="plan">찾기가 만든 계획</param>
+    /// <param name="chosen">합칠 시리즈 (합치면 안 되는 후보·그 계획에 없는 것은 건너뜀)</param>
+    /// <param name="undo">풀 합친 시리즈 (막힌 것·그 계획에 없는 것은 건너뜀)</param>
+    /// <param name="progress">시리즈 하나가 끝날 때마다 알림 (Item = 합친 자리, Error = 못 한 까닭)</param>
+    /// <returns>합치고 푼 수·못 한 수·쓴 기록 폴더</returns>
+    /// <remarks>풀기도 시리즈마다 한 덩어리 (PipelineRunner.SeriesUndo.cs). 계획을 만든 뒤 설정이 바뀌었으면 PipelineRefusedException</remarks>
+    public Task<ApplyResult> ApplySeriesAsync(SeriesPlan plan, IReadOnlyList<SeriesGroup> chosen, IReadOnlyList<SeriesUndo> undo, IProgress<JobProgress> progress, CancellationToken ct)
     {
         RefuseIfStale(plan.IsCurrentFor(settings));
         var picked = chosen.ToHashSet<object>(ReferenceEqualityComparer.Instance);
         var todo = plan.Groups.Where(g => !g.Blocked && picked.Contains(g)).ToList();
-        var rescan = ArtistRescanner(everyClass: true);
-        int finished = 0, merged = 0, failed = 0;
+        var pickedUndo = undo.ToHashSet<object>(ReferenceEqualityComparer.Instance);
+        var undoTodo = plan.Undos.Where(u => !u.Blocked && pickedUndo.Contains(u)).ToList();
+        int total = undoTodo.Count + todo.Count, finished = 0;
         var dirs = new List<string>();
+        var prints = FingerprintCache.Load(PrintsPath);
+        try
+        {
+            var (undone, undoFailed) = UndoChosen(undoTodo, total, ref finished, dirs, prints, progress, ct);
+            var (merged, failed) = MergeChosen(todo, total, ref finished, dirs, prints, progress, ct);
+            return Task.FromResult(new ApplyResult(undone + merged, undoFailed + failed, [.. dirs.Distinct(StringComparer.OrdinalIgnoreCase)]));
+        }
+        finally
+        {
+            SaveMovedPrints(prints);   // 멈춰도 옮긴 쪽의 지문은 남김
+        }
+    }
+
+    /// <summary>고른 시리즈를 작가마다 다시 훑고 하나씩 합침 (작가마다 끝에서 기록을 씀)</summary>
+    /// <param name="total">이번 정리의 줄 수 (진행률)</param>
+    /// <param name="finished">끝낸 줄 수 (진행률 — 같은 정리의 다른 줄과 같이 셈)</param>
+    /// <returns>합친 수와 못 합친 수</returns>
+    private (int Done, int Failed) MergeChosen(List<SeriesGroup> todo, int total, ref int finished, List<string> dirs, FingerprintCache prints,
+        IProgress<JobProgress> progress, CancellationToken ct)
+    {
+        if (todo.Count == 0) return (0, 0);   // 합칠 것이 없으면 다시 훑지도 않음
+        var rescan = ArtistRescanner(everyClass: true);
+        int merged = 0, failed = 0;
         foreach (var byArtist in todo.GroupBy(g => g.Artist, StringComparer.OrdinalIgnoreCase))
         {
             ct.ThrowIfCancellationRequested();
@@ -91,7 +112,10 @@ public partial class PipelineRunner
                     string? error = null;
                     try
                     {
-                        done.Add((group, MergeSeries(group, current)));
+                        var record = MergeSeries(group, current);
+                        done.Add((group, record));
+                        // 합친 폴더도 판 폴더 안이라 작가 찾기가 다시 훑음 → 지문을 새 이름으로 옮겨 적음
+                        prints.MoveFiles(record.Files.Select(f => (f.From, Path.Combine(record.Target, f.Name))));
                         merged++;
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
@@ -99,7 +123,7 @@ public partial class PipelineRunner
                         error = ex.Message;
                         failed++;
                     }
-                    progress.Report(new JobProgress(JobPhase.Apply, error == null ? Loc.T("합쳤다냥") : Loc.T("합치지 못했다냥"), 100.0 * ++finished / todo.Count,
+                    progress.Report(new JobProgress(JobPhase.Apply, error == null ? Loc.T("합쳤다냥") : Loc.T("합치지 못했다냥"), 100.0 * ++finished / total,
                         group.Target, Done: true, Error: error, MovedTo: error == null ? group.Target : null));
                 }
             }
@@ -111,19 +135,19 @@ public partial class PipelineRunner
                     var dir = Path.Combine(byArtist.Key, LanguageRecordFolder);
                     try
                     {
-                        AppendSeriesRecords(dir, [.. done.Select(d => d.Record)]);
+                        SeriesRecords.AppendMerged(dir, [.. done.Select(d => d.Record)]);
                         dirs.Add(dir);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                     {
                         foreach (var (group, _) in done)
-                            progress.Report(new JobProgress(JobPhase.Apply, Loc.T("합쳤다냥"), 100.0 * finished / todo.Count,
+                            progress.Report(new JobProgress(JobPhase.Apply, Loc.T("합쳤다냥"), 100.0 * finished / total,
                                 group.Target, Done: true, Warning: Loc.F($"옮겼지만 기록을 쓰지 못했다냥 — {ex.Message}"), MovedTo: group.Target));
                     }
                 }
             }
         }
-        return Task.FromResult(new ApplyResult(merged, failed, dirs));
+        return (merged, failed);
     }
 
     /// <summary>시리즈 하나의 쪽을 합친 폴더로 옮김</summary>
@@ -176,29 +200,5 @@ public partial class PipelineRunner
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         var now2 = NowOverride?.Invoke() ?? DateTime.Now;
         return new SeriesRecord(group.Target, now2.ToString("o"), [.. moved.Select(m => new SeriesFile(Path.GetFileName(m.To), m.From))]);
-    }
-
-    /// <summary>합친 기록을 작가 폴더의 기록 파일에 덧붙임 (임시 파일 뒤 교체, 깨진 기록은 비켜 둠)</summary>
-    private static void AppendSeriesRecords(string dir, IReadOnlyCollection<SeriesRecord> added)
-    {
-        Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, SeriesRecordFile);
-        var records = ReadSeriesRecords(dir, out bool broken).ToList();
-        if (broken) File.Move(path, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{path}.broken-{DateTime.Now:yyyyMMdd-HHmmss}"), overwrite: true);
-        records.AddRange(added);
-        ImgIo.WriteAllTextAtomic(path, JsonSerializer.Serialize(records, SeriesJson));
-    }
-
-    /// <summary>작가 폴더의 시리즈 합친 기록을 읽음</summary>
-    /// <param name="dir">기록 폴더 (작가 폴더의 .nekoorg)</param>
-    /// <param name="broken">기록 파일이 깨졌는지</param>
-    /// <returns>기록들 (없거나 깨졌으면 빈 목록). 잠겨서 못 읽으면 던짐</returns>
-    public static IReadOnlyList<SeriesRecord> ReadSeriesRecords(string dir, out bool broken)
-    {
-        broken = false;
-        var path = Path.Combine(dir, SeriesRecordFile);
-        if (!File.Exists(path)) return [];
-        try { return JsonSerializer.Deserialize<List<SeriesRecord>>(File.ReadAllText(path)) ?? []; }
-        catch (JsonException) { broken = true; return []; }
     }
 }

@@ -19,7 +19,7 @@ It decides by **opening the manga and comparing the pictures**, not by name.
 | **Find and clean up duplicates** | Groups books with the same pictures, keeps the best copy and moves the rest to a holding folder | On from the start |
 | **Artist folder mode** (experimental) | In each artist folder, gathers the best copy into `완료` (Done) and moves replaced copies to `중복` · `학습` | ⚙ Settings → 📚 Artist folder mode |
 | **Sort by language** (experimental) | Reads the speech bubbles and moves Korean books to `번역`, other languages to `미번역\<language>` | ⚙ Settings → 🌐 Sort by language |
-| **Merge series** (experimental) | Merges a series split into volumes into one folder | ⚙ Settings → 📚 Merge series |
+| **Merge series** (experimental) | Merges a series split into volumes into one folder, and can undo a merge as recorded | ⚙ Settings → 📚 Merge series |
 | **Empty holding folders** | Deletes the checked holding folders in one go (permanent) | 🗑 button, or ⚙ Settings → 🗑 Removed books |
 
 Every feature goes **find → check the list → clean up**. Finding moves nothing, and only the rows you check are moved.
@@ -60,6 +60,7 @@ If you keep each artist in a folder split into `미번역` (untranslated) · `�
 - Copies that NekoManga is still translating, and their originals, are left alone.
 - Uncensored and censored copies of the same work are collected in a `학습` (Training) folder, with the page pairs written to `pairs.json` (you can turn this off in Settings).
 - Change the version folder names (such as `번역완` or `무삭제`) in Settings.
+- Folders placed directly in a collection folder without version folders are listed under **Skipped**. When the leading `[artist]` of the name matches works in exactly one artist folder, that artist folder is shown too (nothing is moved).
 
 ### Sort by language (experimental)
 
@@ -80,6 +81,8 @@ To merge a series that was downloaded as separate volumes into one folder, turn 
 - They are found by name, so they can be wrong. Select a row to see the first pages of each volume and check only the right ones.
 - **[📚 Merge series]** moves the pages of the volumes into one folder named after the series. Pages are renamed to volume-page numbers such as `1-001`, `2-001`, and the emptied volume folders are removed. No picture is deleted.
 - If two volumes have the same number, or some volumes have the same pictures, the series is left unchecked as "check needed".
+- A merged series shows up on the next **[📚 Find series]** as a "Keep (can undo)" row. Check it and press **[📚 Undo series]** to put the pages back into their original volume folders under their original names, as recorded. It is not undone if the pages changed after merging, if something with the same name is back where a volume was, or if NekoManga is translating that folder.
+- An undone series is left unchecked as "check needed" on the next search.
 
 ## Good to know
 
@@ -90,7 +93,7 @@ To merge a series that was downloaded as separate volumes into one folder, turn 
 - If a book folder holds other files besides images (video, text, archives), only the images are moved and the rest stays where it is.
 - A different scan (other margins or cropping) or a colorized copy may not be recognized as the same book. In that case both stay.
 - Books with AVIF/HEIC/JXL pages and books with fewer than 3 picture pages are not judged; they are listed under **Skipped**.
-- The first search reads every image and takes a while. Later searches only read what changed.
+- The first search reads every image and takes a while. Later searches only read what changed (books this app moved while tidying are not read again).
 
 ## License
 

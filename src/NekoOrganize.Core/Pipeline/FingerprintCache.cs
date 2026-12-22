@@ -95,6 +95,42 @@ internal sealed class FingerprintCache
         }
     }
 
+    /// <summary>옮긴 작품의 지문을 새 자리로 옮겨 적음 (쪽 이름·크기·수정 시각은 그대로라 다시 안 뽑아도 됨)</summary>
+    /// <param name="from">옮기기 전 작품 폴더</param>
+    /// <param name="to">옮긴 뒤 작품 폴더</param>
+    public void Rename(string from, string to)
+    {
+        lock (_lock)
+        {
+            // 같은 자리이거나 모르는 작품이면 그대로
+            if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase) || !_books.Remove(from, out var entries)) return;
+            _books[to] = entries;
+            _changes++;
+        }
+    }
+
+    /// <summary>옮긴 쪽 파일들의 지문을 새 자리·새 이름으로 옮겨 적음 (시리즈 합치기·풀기 — 쪽 이름이 바뀜)</summary>
+    /// <param name="files">쪽마다 (옮기기 전 전체 경로, 옮긴 뒤 전체 경로)</param>
+    /// <remarks>지문이 없는 쪽은 건너뜀. 쪽이 다 빠진 작품은 지움</remarks>
+    public void MoveFiles(IEnumerable<(string From, string To)> files)
+    {
+        lock (_lock)
+        {
+            bool moved = false;
+            foreach (var (from, to) in files)
+            {
+                var sourceBook = Path.GetDirectoryName(from)!;
+                if (!_books.TryGetValue(sourceBook, out var source) || !source.Remove(Path.GetFileName(from), out var entry)) continue;   // 지문이 없는 쪽
+                var targetBook = Path.GetDirectoryName(to)!;
+                if (!_books.TryGetValue(targetBook, out var target)) _books[targetBook] = target = new(StringComparer.OrdinalIgnoreCase);
+                target[Path.GetFileName(to)] = entry;
+                if (source.Count == 0) _books.Remove(sourceBook);
+                moved = true;
+            }
+            if (moved) _changes++;
+        }
+    }
+
     /// <summary>훑은 폴더 아래인데 이번에 안 보인 작품의 지문을 지움</summary>
     /// <param name="scannedRoots">이번에 훑은 라이브러리 폴더</param>
     /// <param name="seenBooks">이번에 찾은 작품 폴더 (대소문자 무시 집합)</param>

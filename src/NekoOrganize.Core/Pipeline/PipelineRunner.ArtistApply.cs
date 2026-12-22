@@ -32,6 +32,7 @@ public partial class PipelineRunner
         int total = work.Sum(w => w.Todo.Count), finished = 0, moved = 0, failed = 0;
         var dirs = new List<string>();
         var records = new ArtistRecords();
+        var prints = FingerprintCache.Load(PrintsPath);
         try
         {
             foreach (var (group, todo) in work)
@@ -42,6 +43,8 @@ public partial class PipelineRunner
                 {
                     if (line.Error == null) moved++;
                     else failed++;
+                    // 완료로 간 작품은 다음 찾기도 훑음 → 지문을 새 자리로 옮겨 적음 (중복·학습은 훑지 않아 옛 자리의 지문을 가지치기가 지움)
+                    if (line.Error == null && line.MovedTo != null && line.Item.Action == ArtistAction.ToDone) prints.Rename(line.Item.Item.Book.Path, line.MovedTo);
                     progress.Report(new JobProgress(JobPhase.Apply, line.Error == null ? Loc.T("옮겼다냥") : Loc.T("옮기지 못했다냥"), 100.0 * ++finished / total,
                         line.Item.Item.Book.Path, Done: true, Error: line.Error, Warning: line.Warning, MovedTo: line.MovedTo));
                 }
@@ -50,6 +53,7 @@ public partial class PipelineRunner
         finally
         {
             WriteRecords();   // 멈추거나 뜻밖의 예외여도 옮긴 것의 기록은 씀
+            SaveMovedPrints(prints);
         }
         return Task.FromResult(new ApplyResult(moved, failed, dirs));
 

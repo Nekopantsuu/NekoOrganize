@@ -44,4 +44,5 @@ public sealed record Book(string Path, string Root, BookClass Class, string? Unc
 }
 
 /// <summary>훑다가 만난 문제 (없는 폴더·못 읽은 폴더). 작업은 계속 가고 화면에 알림</summary>
-public sealed record ScanProblem(string Path, string Message);
+/// <param name="Guess">판 폴더 없이 모음 폴더에 놓인 작품이면 그 작품이 들어갈 만한 작가 폴더 (짐작 — 읽기만 함)</param>
+public sealed record ScanProblem(string Path, string Message, ArtistGuess? Guess = null);

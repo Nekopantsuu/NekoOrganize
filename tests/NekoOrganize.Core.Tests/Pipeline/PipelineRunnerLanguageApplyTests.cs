@@ -80,6 +80,52 @@ public class PipelineRunnerLanguageApplyTests
         Assert.Equal(0, reads);   // 옮긴 작품의 읽은 결과는 새 자리로 따라감
     }
 
+    /// <summary>지문 캐시에 그 작품의 지문을 심어 둠 (작가 찾기가 뽑아 둔 것처럼)</summary>
+    private static void SeedPrints(TempDir t, string book)
+    {
+        var cache = FingerprintCache.Load(t.At("cache", "pages.bin"));
+        cache.Store(book, [.. BookScanner.ListPages(book).Select(p => (p, FakeHash(Path.Combine(book, p.Name))!))]);
+        Assert.True(cache.Save());
+    }
+
+    [Fact]
+    public async Task Apply_MovedBooks_TakeTheirPrintsAlong()
+    {
+        // 언어 정리로 옮긴 작품도 작가 찾기가 다시 훑음 → 지문을 새 자리로 옮겨 적어 다시 안 뽑게
+        using var t = new TempDir();
+        var from = MakeFakeBook(t.At("root", "A", "미번역", "ko_misfiled"), 10, 5);
+        SeedPrints(t, from);
+        var (runner, _) = LanguageRunner(t);
+        using var _r = runner;
+
+        var result = await Apply(runner, await Find(runner));
+
+        Assert.Equal((1, 0), (result.Moved, result.Failed));
+        var to = t.At("root", "A", "번역", "ko_misfiled");
+        var page = BookScanner.ListPages(to)[0];
+        var cache = FingerprintCache.Load(t.At("cache", "pages.bin"));
+        Assert.NotNull(cache.Find(to, page));
+        Assert.Null(cache.Find(from, page));
+    }
+
+    [Fact]
+    public async Task Apply_ABrokenPrintCache_IsLeftAsItIs()
+    {
+        // 못 읽는 지문 캐시는 빈 캐시로 읽힘 → 옮겨 적을 것이 없으니 파일을 빈 캐시로 덮지 않음
+        using var t = new TempDir();
+        MakeFakeBook(t.At("root", "A", "미번역", "ko_misfiled"), 10, 5);
+        byte[] junk = [1, 2, 3, 4, 5, 6, 7, 8];
+        Directory.CreateDirectory(t.At("cache"));
+        File.WriteAllBytes(t.At("cache", "pages.bin"), junk);
+        var (runner, _) = LanguageRunner(t);
+        using var _r = runner;
+
+        var result = await Apply(runner, await Find(runner));
+
+        Assert.Equal((1, 0), (result.Moved, result.Failed));
+        Assert.Equal(junk, File.ReadAllBytes(t.At("cache", "pages.bin")));
+    }
+
     [Fact]
     public async Task Apply_OnlyMovesTheChosenLines_AndNeverAReviewLine()
     {

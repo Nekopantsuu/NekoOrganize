@@ -73,11 +73,33 @@ public class PipelineRunnerSeriesTests
         Assert.False(Directory.Exists(Path.Combine(tr, "[X] Title 1")));   // 다 옮겨 빈 권 폴더는 치움
         Assert.False(Directory.Exists(Path.Combine(tr, "[X] Title 2")));
         Assert.Equal(5, Directory.GetFiles(Path.Combine(tr, "[X] Other")).Length);
-        var record = Assert.Single(PipelineRunner.ReadSeriesRecords(Path.Combine(t.At("root", "A"), PipelineRunner.LanguageRecordFolder), out _));
+        var record = Assert.Single(SeriesRecords.Read(Path.Combine(t.At("root", "A"), PipelineRunner.LanguageRecordFolder), SeriesRecords.MergedFile, out _));
         Assert.Equal(target, record.Target);
         Assert.Equal(9, record.Files.Count);
         Assert.Equal(("2-001.jpg", Path.Combine(tr, "[X] Title 2", "p20.jpg")), (record.Files[5].Name, record.Files[5].From));
         Assert.Empty((await Find(runner)).Groups);   // 다시 찾으면 후보가 없음
+    }
+
+    [Fact]
+    public async Task ApplySeries_MergedPages_KeepTheirPrintsUnderTheNewNames()
+    {
+        // 합친 폴더도 작가 찾기가 훑음 → 찾기가 뽑아 둔 권의 지문을 새 이름으로 옮겨 적음
+        using var t = new TempDir();
+        var tr = t.At("root", "A", "번역");
+        var one = MakeFakeBook(Path.Combine(tr, "[X] Title 1"), 1, 5);
+        MakeFakeBook(Path.Combine(tr, "[X] Title 2"), 20, 4);
+        var (runner, _) = SeriesRunner(t);
+        using var _r = runner;
+        var plan = await Find(runner);
+
+        await Apply(runner, plan);
+
+        var target = Path.Combine(tr, "[X] Title");
+        var pages = BookScanner.ListPages(target);
+        var cache = FingerprintCache.Load(t.At("cache", "pages.bin"));
+        Assert.Equal(9, pages.Count);
+        Assert.All(pages, p => Assert.NotNull(cache.Find(target, p)));
+        Assert.Null(cache.Find(one, pages[0] with { Name = "p1.jpg" }));   // 옛 권 자리의 지문은 남지 않음
     }
 
     [Fact]

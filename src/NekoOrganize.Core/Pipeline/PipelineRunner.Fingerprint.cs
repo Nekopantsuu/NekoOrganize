@@ -58,6 +58,17 @@ public partial class PipelineRunner
             path.Equals(folder, StringComparison.OrdinalIgnoreCase) || path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>지문 캐시 파일의 자리 (설정 폴더 옆 cache\pages.bin)</summary>
+    private string PrintsPath => Path.Combine(CacheDirOverride ?? AppSettings.CacheDir, "pages.bin");
+
+    /// <summary>정리가 옮겨 적은 지문을 씀</summary>
+    /// <remarks>못 쓰면 다음 찾기가 그 쪽들을 다시 뽑을 뿐이라 정리 결과는 그대로 둠</remarks>
+    private static void SaveMovedPrints(FingerprintCache prints)
+    {
+        try { prints.Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+    }
+
     /// <summary>작품 하나의 쪽 지문을 뽑고 캐시에 적어 둠</summary>
     private BookPrint Fingerprint(RunContext cx, Book book, CancellationToken token)
     {

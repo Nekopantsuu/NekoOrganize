@@ -138,6 +138,26 @@ public class PipelineRunnerArtistTests
     }
 
     [Fact]
+    public async Task ApplyArtist_BooksMovedToDone_KeepTheirPrints_SoTheNextFindReadsNoPage()
+    {
+        // 완료는 다음 찾기도 훑음 → 정리가 지문을 새 자리로 옮겨 적었으면 쪽을 다시 읽지 않음 (중복으로 간 판은 훑지 않음)
+        using var t = new TempDir();
+        TwoCopies(t);
+        var read = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var runner = ArtistRunner(t);
+        runner.HashPageOverride = path => { read.Add(path); return FakeHash(path); };
+        var plan = await runner.RunArtistAsync(new ListProgress(), CancellationToken.None);
+        var result = await runner.ApplyArtistAsync(plan, [.. plan.Moves], new ListProgress(), CancellationToken.None);
+        Assert.Equal((2, 0), (result.Moved, result.Failed));
+        Assert.True(Directory.Exists(t.At("root", "A", ArtistNames.DoneFolder, "가")));
+        read.Clear();
+
+        await runner.RunArtistAsync(new ListProgress(), CancellationToken.None);
+
+        Assert.Empty(read);
+    }
+
+    [Fact]
     public async Task ApplyArtist_WaitingFirstThenTranslated_FillsTheSameWorkFolder()
     {
         using var t = new TempDir();

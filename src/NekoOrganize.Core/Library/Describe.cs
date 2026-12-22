@@ -72,6 +72,11 @@ public static class Describe
         _ => Loc.F($"그림 쪽이 {BookMatcher.MinEvidencePages}장보다 적어 판정하지 않았다냥"),
     };
 
+    /// <summary>훑다가 생긴 문제의 글 (작가 폴더 짐작이 있으면 덧붙임)</summary>
+    public static string Problem(ScanProblem problem) => problem.Guess is { } guess
+        ? problem.Message + Loc.F($" — [{guess.Name}] 작품이라 '{System.IO.Path.GetFileName(guess.Folder)}' 작가 폴더에 넣으면 되겠다냥")
+        : problem.Message;
+
     /// <summary>찾기 결과의 한 줄 요약</summary>
     public static string Summary(DedupePlan plan)
     {
@@ -83,7 +88,6 @@ public static class Describe
         if (review > 0) found += Loc.F($" · 그 가운데 {review}편은 이 작품에만 있는 쪽이 많아 체크를 풀어 두었다냥");
         return plan.Skipped.Count > 0 ? found + Loc.F($" · 건너뛴 작품 {plan.Skipped.Count}편") : found;
     }
-
 
     /// <summary>작가 폴더 방식의 할 일 이름 (목록의 칸)</summary>
     public static string Action(ArtistAction action) => action switch
@@ -155,6 +159,7 @@ public static class Describe
         SeriesReview.OtherContent => Loc.T("권 폴더에 쪽 말고 다른 것(다른 작품·딸린 파일)이 있어 합치지 않는다냥"),
         SeriesReview.TargetExists => Loc.T("합칠 자리에 같은 이름의 폴더가 이미 있어 합치지 않는다냥"),
         SeriesReview.LongPath => Loc.F($"합치면 경로가 {HoldFolder.MaxExplorerPath}자를 넘어 합치지 않는다냥 — 폴더 이름을 줄여 줘냥"),
+        SeriesReview.Undone => Loc.T("전에 합쳤다가 푼 시리즈일 수 있다냥 — 다시 합칠지 보고 골라 줘냥"),
         _ => Loc.F($"권 {group.Volumes.Count}개 · {group.Pages}쪽을 이 차례로 한 폴더에 넣는다냥"),
     };
 
@@ -164,9 +169,30 @@ public static class Describe
         ? Loc.F($"{order}번째 · 특별편 · {volume.Book.Pages.Count}쪽 · {volume.Book.Name}")
         : Loc.F($"{order}번째 · {volume.Book.Pages.Count}쪽 · {volume.Book.Name}");
 
+    /// <summary>합친 시리즈(풀기 줄)가 왜 그 처리인지</summary>
+    public static string Reason(SeriesUndo undo) => undo.Block switch
+    {
+        SeriesUndoBlock.Gone => Loc.T("합친 폴더가 없다냥 — 옮겨졌거나 이름이 바뀌어서 풀지 않는다냥"),
+        SeriesUndoBlock.Changed => Loc.T("합친 뒤에 쪽이 바뀌었다냥 — 기록과 달라서 풀지 않는다냥"),
+        SeriesUndoBlock.OtherContent => Loc.T("합친 폴더에 쪽 말고 다른 것이 생겨서 풀지 않는다냥"),
+        SeriesUndoBlock.Tied => Loc.T("NekoManga 결과가 얽힌 폴더라 풀지 않는다냥"),
+        SeriesUndoBlock.Occupied => Loc.T("원래 권 자리에 같은 이름이 다시 생겼다냥 — 덮지 않는다냥"),
+        SeriesUndoBlock.Broken => Loc.T("기록이 이상하다냥 — 쪽 이름이 겹치거나 원래 자리가 다른 폴더라 풀지 않는다냥"),
+        _ => Loc.F($"권 {undo.Volumes.Count}개 · {undo.Pages}쪽을 기록대로 원래 권 폴더·원래 쪽 이름으로 되돌린다냥"),
+    };
+
+    /// <summary>풀기 미리보기의 권 이름표 ("2번째 · 40쪽 · 권 폴더 이름")</summary>
+    /// <param name="order">권의 차례 (1부터)</param>
+    public static string UndoVolume(SeriesUndoVolume volume, int order) =>
+        Loc.F($"{order}번째 · {volume.Files.Count}쪽 · {System.IO.Path.GetFileName(volume.Path)}");
+
     /// <summary>시리즈 찾기 결과 한 줄 요약</summary>
-    public static string Summary(SeriesPlan plan) =>
-        Loc.F($"시리즈 {plan.Groups.Count}개를 찾았다냥 — 바로 합칠 수 있는 것 {plan.Groups.Count(g => !g.NeedsReview)}개 · 확인 필요 {plan.Groups.Count(g => g.NeedsReview && !g.Blocked)}개 · 합칠 수 없는 것 {plan.Groups.Count(g => g.Blocked)}개");
+    public static string Summary(SeriesPlan plan)
+    {
+        var found = Loc.F($"시리즈 {plan.Groups.Count}개를 찾았다냥 — 바로 합칠 수 있는 것 {plan.Groups.Count(g => !g.NeedsReview)}개 · 확인 필요 {plan.Groups.Count(g => g.NeedsReview && !g.Blocked)}개 · 합칠 수 없는 것 {plan.Groups.Count(g => g.Blocked)}개");
+        // 기록에서 찾은 합친 시리즈가 있으면 그 수와 풀 수 있는 수
+        return plan.Undos.Count > 0 ? found + Loc.F($" · 합친 시리즈 {plan.Undos.Count}개 (풀 수 있는 것 {plan.Undos.Count(u => !u.Blocked)}개)") : found;
+    }
 
     /// <summary>읽은 언어의 이름 (목록의 칸)</summary>
     public static string Language(BookLanguage language) => language switch

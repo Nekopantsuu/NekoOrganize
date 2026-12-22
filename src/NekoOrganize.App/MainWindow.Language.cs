@@ -125,7 +125,7 @@ public partial class MainWindow
         foreach (var item in plan.Items) _langRows.Add(new LangRow { Item = item, Checked = item.Moves, CheckedChanged = RefreshLanguageUi });
         foreach (var old in _languageProblems) _skipped.Remove(old);
         _languageProblems.Clear();
-        foreach (var problem in problems) _languageProblems.Add(new SkipRow { Path = problem.Path, Why = () => problem.Message });
+        foreach (var problem in problems) _languageProblems.Add(new SkipRow { Path = problem.Path, Why = () => Describe.Problem(problem) });
         foreach (var row in _languageProblems) _skipped.Add(row);
 
         HintPane.Visibility = Visibility.Collapsed;

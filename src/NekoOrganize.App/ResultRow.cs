@@ -42,6 +42,8 @@ public abstract class ResultRow : INotifyPropertyChanged
 
     /// <summary>체크를 바꿀 수 있는지 (정리할 수 있는 줄이고 아직 안 정리됐고 작업이 안 돌 때)</summary>
     public bool CanToggle => Checkable && !Moved && !Locked;
+    /// <summary>체크 상자를 보일 줄인지 (정리할 수 있는 줄 — 목록 틀이 봄)</summary>
+    public bool CanCheck => Checkable;
     /// <summary>지금 정리할 대상인지</summary>
     protected bool Chosen => Checkable && Checked && !Moved;
 

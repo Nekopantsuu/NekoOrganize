@@ -40,6 +40,39 @@ public sealed class SeriesRow : ResultRow
     public string Status => Note ?? Describe.Reason(Group);
 }
 
+/// <summary>시리즈 목록의 풀기 줄 (합친 시리즈 하나 — 체크하면 기록대로 원래 권 폴더·원래 쪽 이름으로 되돌림)</summary>
+public sealed class SeriesUndoRow : ResultRow
+{
+    /// <summary>시리즈 계획의 합친 시리즈 하나</summary>
+    public required SeriesUndo Undo { get; init; }
+
+    /// <summary>줄 틀(PlanRowStyle)이 보는 칸 — 이 목록은 묶음 금을 긋지 않음</summary>
+    public bool FirstInGroup => false;
+
+    protected override bool Checkable => !Undo.Blocked;
+    protected override string FailNote(string error) => Loc.F($"풀지 못했다냥 — {error}");
+    /// <summary>지금 풀 대상인지</summary>
+    public bool WillUndo => Chosen;
+
+    /// <summary>작가 폴더 이름 (목록을 작가로 묶음)</summary>
+    public string ArtistName => System.IO.Path.GetFileName(Undo.Artist) is { Length: > 0 } name ? name : Undo.Artist;
+    /// <summary>처리 칸의 글 (풀었음·실패·풀 수 없음·풀기 예정·그대로)</summary>
+    public string ActionText =>
+        Moved ? Loc.T("풀었음") : Failed ? Loc.T("실패") : Undo.Blocked ? Loc.T("풀 수 없음") : Checked ? Loc.T("풀기 예정") : Loc.T("그대로 (풀 수 있음)");
+    /// <summary>합친 폴더의 이름</summary>
+    public string Title => Undo.Title;
+    /// <summary>되살릴 권 수</summary>
+    public int Volumes => Undo.Volumes.Count;
+    /// <summary>합친 쪽 수</summary>
+    public int Pages => Undo.Pages;
+    /// <summary>합친 폴더의 자리 (작가 폴더 기준)</summary>
+    public string Place => System.IO.Path.GetRelativePath(Undo.Artist, Undo.Target);
+    /// <summary>합친 폴더 (진행 보고와 맞추는 열쇠)</summary>
+    public string Path => Undo.Target;
+    /// <summary>줄을 골랐을 때 보이는 까닭 (정리 결과가 있으면 그것)</summary>
+    public string Status => Note ?? Describe.Reason(Undo);
+}
+
 /// <summary>시리즈 미리보기의 한 권: 차례 이름표와 앞쪽 몇 장</summary>
 public sealed class SeriesVolumeView : INotifyPropertyChanged
 {

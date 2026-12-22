@@ -82,6 +82,30 @@ public class SeriesPlannerTests
     }
 
     [Fact]
+    public void Plan_AVolumeThatWasUndone_NeedsReview_AsUndone()
+    {
+        // 사용자 결정: 전에 합쳤다가 푼 시리즈는 다시 찾아도 체크를 풀어 보임 (막지는 않음)
+        LanguageBook[] books = [Book("번역", "Title 1"), Book("번역", "Title 2")];
+        var undone = Path.Combine(A, "번역", "Title 2");
+
+        var group = Assert.Single(SeriesPlanner.Plan(A, books, _ => false, _ => false, _ => false, p => p == undone));
+
+        Assert.Equal(SeriesReview.Undone, group.Review);
+        Assert.True(group.NeedsReview);
+        Assert.False(group.Blocked);
+        Assert.Equal(SeriesReview.None, Assert.Single(Plan(books)).Review);   // 푼 기록이 없으면 그대로
+    }
+
+    [Fact]
+    public void Plan_UndoneDoesNotHideAStrongerReason()
+    {
+        // 같은 번호의 권이 둘 → 그 까닭이 더 쓸모 있음
+        var group = Assert.Single(SeriesPlanner.Plan(A, [Book("번역", "Title 1"), Book("번역", "Title 1 [b]")], _ => false, _ => false, _ => false, _ => true));
+
+        Assert.Equal(SeriesReview.SameNumber, group.Review);
+    }
+
+    [Fact]
     public void FileNames_SortInReadingOrder_AndKeepEachPagesExtension()
     {
         var group = Assert.Single(Plan([Book("번역", "Title 1", 2), Book("번역", "Title 2", 1200)]));

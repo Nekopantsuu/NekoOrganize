@@ -39,12 +39,12 @@ public static class Program
 
         // 언어로 나누기의 찾기를 창 없이 돌림: NekoOrganize.exe --run-language <모음 폴더> … [--get-models] [--apply]
         // 로그는 <첫 모음 폴더>.runlog.txt — 작품마다 문자별 글자 수·판정·걸린 시간. --get-models면 없는 모델을 받음. --apply면 확실한 줄을 묻지 않고 옮김
-        // 시리즈 합치기의 찾기를 창 없이 돌림: NekoOrganize.exe --run-series <모음 폴더> … [--apply]
-        // 로그는 <첫 모음 폴더>.runlog.txt. --apply면 걸리는 것이 없는 시리즈를 묻지 않고 합침
+        // 시리즈 합치기의 찾기를 창 없이 돌림: NekoOrganize.exe --run-series <모음 폴더> … [--undo] [--apply]
+        // 로그는 <첫 모음 폴더>.runlog.txt. --apply면 걸리는 것이 없는 시리즈를 묻지 않고 합침, --undo --apply면 합치지 않고 풀 수 있는 합친 시리즈를 묻지 않고 풂
         var seriesIdx = Array.IndexOf(args, "--run-series");
         if (seriesIdx >= 0)
         {
-            RunSeriesHeadless(args.Skip(seriesIdx + 1).TakeWhile(a => !a.StartsWith("--")).ToList(), apply: args.Contains("--apply"));
+            RunSeriesHeadless(args.Skip(seriesIdx + 1).TakeWhile(a => !a.StartsWith("--")).ToList(), apply: args.Contains("--apply"), undo: args.Contains("--undo"));
             return;
         }
         var languageIdx = Array.IndexOf(args, "--run-language");
@@ -141,7 +141,7 @@ public static class Program
                     Line($"GROUP {g + 1} | {(item.Action != PlanAction.Remove ? "KEEP  " : item.NeedsReview ? "REVIEW" : "REMOVE")} | {item.Book.Class} | {item.Book.Pages.Count}p | {item.Book.Path}{why}");
                 }
             foreach (var s in plan.Skipped) Line($"SKIP {s.Reason} | {s.Book.Path}");
-            foreach (var p in runner.Problems) Line($"PROBLEM {p.Path} | {p.Message}");
+            foreach (var p in runner.Problems) Line($"PROBLEM {p.Path} | {Describe.Problem(p)}");
             if (apply)
             {
                 // 이 작품에만 있는 쪽이 여럿인 줄(REVIEW)은 화면에서 사람이 보고 고르는 것 → 여기서는 안 옮김
@@ -184,7 +184,7 @@ public static class Program
                 foreach (var item in plan.Groups[g].Items)
                     Line($"ITEM {g + 1} | {item.Action}{(item.Moves && item.NeedsReview ? " REVIEW" : "")} | {item.Item.Kind} | {item.Item.Book.Class} | {item.Item.Book.Pages.Count}p | {item.Item.Book.Path}");
             foreach (var s in plan.Skipped) Line($"SKIP {s.Reason} | {s.Book.Path}");
-            foreach (var p in runner.Problems) Line($"PROBLEM {p.Path} | {p.Message}");
+            foreach (var p in runner.Problems) Line($"PROBLEM {p.Path} | {Describe.Problem(p)}");
             if (apply)
             {
                 // "확인 필요" 줄은 화면에서 사람이 보고 고르는 것 → 여기서는 안 옮김
@@ -197,8 +197,9 @@ public static class Program
 
     /// <summary>창 없이 시리즈 합치기의 찾기를 돌리고 로그를 남김</summary>
     /// <param name="rootArgs">모음 폴더 인자들</param>
-    /// <param name="apply">true면 확인 필요가 아닌 시리즈를 묻지 않고 합침</param>
-    private static void RunSeriesHeadless(List<string> rootArgs, bool apply)
+    /// <param name="apply">true면 확인 필요가 아닌 시리즈를 묻지 않고 합침 (undo와 같이 주면 대신 풂)</param>
+    /// <param name="undo">true면 apply가 합치지 않고 막히지 않은 합친 시리즈를 풂</param>
+    private static void RunSeriesHeadless(List<string> rootArgs, bool apply, bool undo)
     {
         var roots = rootArgs.Select(r => LibraryFolder.Normalize(Path.GetFullPath(r))).Where(r => r.Length > 0).ToList();
         RunLogged(roots.Count > 0 ? roots[0] : null, Line =>
@@ -216,8 +217,16 @@ public static class Program
                 foreach (var v in g.Volumes) Line($"  VOLUME {(v.Special ? "special" : v.Number?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-")} | {v.Book.Pages.Count}p | {v.Book.Path}");
             }
             Line($"GROUPS {plan.Groups.Count} | READY {plan.Groups.Count(g => !g.NeedsReview)} | REVIEW {plan.Groups.Count(g => g.NeedsReview && !g.Blocked)} | BLOCKED {plan.Groups.Count(g => g.Blocked)} | PROBLEMS {runner.Problems.Count}");
-            foreach (var p in runner.Problems) Line($"PROBLEM {p.Path} | {p.Message}");
-            if (apply)
+            foreach (var u in plan.Undos) Line($"UNDO {u.Block} | {u.Volumes.Count} volumes | {u.Pages}p | {u.Target}");
+            Line($"UNDOS {plan.Undos.Count} | READY {plan.Undos.Count(u => !u.Blocked)} | BLOCKED {plan.Undos.Count(u => u.Blocked)}");
+            foreach (var p in runner.Problems) Line($"PROBLEM {p.Path} | {Describe.Problem(p)}");
+            if (apply && undo)
+            {
+                // 풀기만 (합치지 않음)
+                var result = runner.ApplySeriesAsync(plan, [], [.. plan.Undos.Where(u => !u.Blocked)], progress, CancellationToken.None).GetAwaiter().GetResult();
+                Line($"APPLY undone {result.Moved} failed {result.Failed} | {string.Join(" ; ", result.RunDirs)}");
+            }
+            else if (apply)
             {
                 var result = runner.ApplySeriesAsync(plan, [.. plan.Groups.Where(g => !g.NeedsReview)], progress, CancellationToken.None).GetAwaiter().GetResult();
                 Line($"APPLY merged {result.Moved} failed {result.Failed} | {string.Join(" ; ", result.RunDirs)}");
@@ -275,7 +284,7 @@ public static class Program
             int Count(LanguageAction action) => plan.Items.Count(i => i.Action == action);
             Line($"BOOKS {plan.Items.Count} | STAY {Count(LanguageAction.Stay)} | TO-TRANSLATED {Count(LanguageAction.ToTranslated)} | TO-LANGUAGE {Count(LanguageAction.ToLanguageFolder)} | REVIEW {Count(LanguageAction.Review)} | HELD {Count(LanguageAction.Held)} | PROBLEMS {runner.Problems.Count}");
             if (seconds.Count > 0) Line($"TIME read {seconds.Count} books | avg {seconds.Average():0.0}s | max {seconds.Max():0.0}s | total {seconds.Sum():0}s");
-            foreach (var p in runner.Problems) Line($"PROBLEM {p.Path} | {p.Message}");
+            foreach (var p in runner.Problems) Line($"PROBLEM {p.Path} | {Describe.Problem(p)}");
             if (apply)
             {
                 var moves = new SyncProgress(p => { if (p.Item != null && p.Error != null) Line($"FAILED {p.Item} | {p.Error}"); });

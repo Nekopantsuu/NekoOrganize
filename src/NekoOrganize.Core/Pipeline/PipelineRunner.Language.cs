@@ -10,6 +10,9 @@ public partial class PipelineRunner
     /// <summary>작품마다 글을 읽는 쪽 수 (표지·후기를 피해 고르게 뽑음)</summary>
     public const int PagesToRead = 8;
 
+    /// <summary>읽은 것을 캐시 파일에 쓰는 간격 (작품 수 — 앱이 강제로 꺼져도 그만큼만 잃음)</summary>
+    internal const int LanguageSaveEvery = 8;
+
     /// <summary>시험용: 쪽의 글자 수를 모델 대신 이 함수가 줌 (null을 돌려주면 못 읽은 쪽)</summary>
     internal Func<string, LetterCounts?>? ReadPageOverride { get; set; }
 
@@ -57,6 +60,7 @@ public partial class PipelineRunner
                     var (artist, book) = todo[n];
                     Report(cx, JobPhase.Fingerprint, Loc.F($"말풍선의 글을 읽는 중이다냥… {n + 1}/{todo.Count}편"), 100.0 * n / todo.Count, often: true);
                     items.Add(ReadBook(artist, book, names, languages, read, cache, ct));
+                    if ((n + 1) % LanguageSaveEvery == 0) cache.Save();   // 앱이 강제로 꺼져도 읽은 만큼 남김 (끝의 저장은 finally)
                 }
             }, ct).ConfigureAwait(false);
         }

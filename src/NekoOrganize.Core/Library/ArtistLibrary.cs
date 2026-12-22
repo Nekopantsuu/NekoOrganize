@@ -24,6 +24,11 @@ public sealed record ArtistFolder(string Path, IReadOnlyList<LibraryFolder> Clas
     public IReadOnlyList<string> SpecialPaths => [DonePath, DuplicatePath, TrainingPath];
 }
 
+/// <summary>모음 폴더에 놓인 작품이 들어갈 만한 작가 폴더 (이름 맨 앞의 [작가]로 짐작)</summary>
+/// <param name="Name">이름 맨 앞의 [작가] (괄호 안의 글)</param>
+/// <param name="Folder">그 [작가]의 작품이 든(또는 그 이름의) 작가 폴더 — 맞는 작가 폴더가 꼭 하나일 때만 짐작함</param>
+public sealed record ArtistGuess(string Name, string Folder);
+
 /// <summary>작가 폴더 방식(시험 중)의 규칙 — 모음 폴더 줄 읽기, 모음 폴더 아래의 작가 폴더·판 폴더 찾기</summary>
 public static class ArtistLibrary
 {
@@ -46,15 +51,18 @@ public static class ArtistLibrary
     /// <summary>모음 폴더 목록을 설정의 글로 (한 줄에 하나 — ParseRoots의 짝)</summary>
     public static string FormatRoots(IEnumerable<string> roots) => string.Join("\n", roots);
 
-    /// <summary>모음 폴더들에서 작가 폴더와 그 판 폴더를 찾음 (아무것도 옮기지 않고 판 폴더 안은 열지 않음)</summary>
+    /// <summary>모음 폴더들에서 작가 폴더와 그 판 폴더를 찾음 (아무것도 옮기지 않음. 판 폴더 안은 짐작할 때 [작가] 이름의 폴더가 놓였으면 바로 아래 이름만 읽음)</summary>
     /// <param name="roots">모음 폴더 목록 (ParseRoots의 결과)</param>
     /// <param name="names">판 폴더 이름 규칙</param>
-    /// <param name="problems">없는 폴더·못 읽은 폴더·건너뛴 폴더·모르는 폴더를 여기에 더함 (찾기는 계속 감)</param>
+    /// <param name="problems">없는 폴더·못 읽은 폴더·건너뛴 폴더·모르는 폴더를 여기에 차례대로 더함 (찾기는 계속 감)</param>
+    /// <param name="guess">true면 건너뛴 폴더에 들어갈 작가 폴더의 짐작을 붙임 (찾기만 — 판 폴더 바로 아래 이름을 더 읽음)</param>
     /// <returns>작가 폴더 목록 (이름 차례, 같으면 경로 차례). 모음 폴더 자신에 판 폴더가 있으면 그 폴더 하나가 작가 폴더, 아니면 바로 아래 폴더 가운데 판 폴더가 하나라도 있는 것</returns>
     /// <remarks>작가 폴더 바로 아래의 판 폴더·특수 폴더(완료·중복·학습)·훑지 않는 폴더·찌꺼기 파일이 아닌 것은 안 건드리고 알림</remarks>
-    public static IReadOnlyList<ArtistFolder> Find(IReadOnlyList<string> roots, ArtistNames names, ICollection<ScanProblem> problems)
+    public static IReadOnlyList<ArtistFolder> Find(IReadOnlyList<string> roots, ArtistNames names, ICollection<ScanProblem> problems, bool guess = false)
     {
         var found = new List<ArtistFolder>();
+        var mine = new List<ScanProblem>();   // 이번 찾기의 문제 (차례대로 모으고 짐작을 붙인 뒤 problems에 더함)
+        var loose = new List<int>();          // 그 가운데 판 폴더 없는 폴더의 자리
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // 겹친 모음 폴더가 같은 폴더를 두 번 보지 않게
         var seenIds = new List<FolderIdentity.Id>();   // 정션·다른 경로로 같은 폴더가 다시 와도 한 번만
         bool Seen(string path)
@@ -68,28 +76,69 @@ public static class ArtistLibrary
         foreach (var root in roots)
         {
             // 경로를 다듬고 보관 폴더·휴지통(또는 그 안)은 안 받음 (치운 작품이 작가 폴더가 되면 안 됨)
-            if (BookScanner.TidyRoot(root, problems) is not { } full) continue;
+            if (BookScanner.TidyRoot(root, mine) is not { } full) continue;
             // 작가의 완료·중복·학습(또는 그 안)도 안 받음 (옮겨 둔 판이 작가 폴더로 읽히면 안 됨)
             if (InsideSpecialFolder(full, names))
             {
-                problems.Add(new ScanProblem(full, Loc.F($"작가 폴더의 {ArtistNames.DoneFolder}·{ArtistNames.DuplicateFolder}·{ArtistNames.TrainingFolder} 폴더(또는 그 안)는 모음 폴더로 쓸 수 없어 훑지 않았다냥")));
+                mine.Add(new ScanProblem(full, Loc.F($"작가 폴더의 {ArtistNames.DoneFolder}·{ArtistNames.DuplicateFolder}·{ArtistNames.TrainingFolder} 폴더(또는 그 안)는 모음 폴더로 쓸 수 없어 훑지 않았다냥")));
                 continue;
             }
-            if (!Directory.Exists(full)) { problems.Add(new ScanProblem(full, Loc.T("폴더가 없다냥"))); continue; }   // 없는 폴더는 알리고 넘어감
+            if (!Directory.Exists(full)) { mine.Add(new ScanProblem(full, Loc.T("폴더가 없다냥"))); continue; }   // 없는 폴더는 알리고 넘어감
             if (Seen(full)) continue;   // 앞서 본 폴더
-            if (Look(new DirectoryInfo(full), names, problems) is not { } top) continue;   // 못 읽음 (문제는 이미 더함)
+            if (Look(new DirectoryInfo(full), names, mine) is not { } top) continue;   // 못 읽음 (문제는 이미 더함)
             // 모음 폴더 자신에 판 폴더가 있으면 그 폴더 하나가 작가 폴더
             if (top.Classes.Count > 0) { found.Add(new ArtistFolder(full, top.Classes)); continue; }
             foreach (var dir in top.Subfolders)
             {
                 if (Seen(dir.FullName)) continue;   // 앞서 본 폴더
-                if (Look(dir, names, problems) is not { } sub) continue;
-                // 판 폴더가 있으면 작가 폴더, 없으면 건너뛰고 알림
+                if (Look(dir, names, mine) is not { } sub) continue;
+                // 판 폴더가 있으면 작가 폴더, 없으면 건너뛰고 알림 (들어갈 작가 폴더는 다 찾은 뒤에 짐작)
                 if (sub.Classes.Count > 0) found.Add(new ArtistFolder(dir.FullName, sub.Classes));
-                else problems.Add(new ScanProblem(dir.FullName, Loc.T("판 폴더(미번역·번역·무검열)가 없어 건너뛰었다냥")));
+                else
+                {
+                    loose.Add(mine.Count);
+                    mine.Add(new ScanProblem(dir.FullName, Loc.T("판 폴더(미번역·번역·무검열)가 없어 건너뛰었다냥")));
+                }
             }
         }
+        if (guess) GuessArtists(mine, loose, found);
+        foreach (var problem in mine) problems.Add(problem);
         return [.. found.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ThenBy(a => a.Path, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>판 폴더 없는 폴더의 문제에 이름 맨 앞의 [작가]와 맞는 작가 폴더를 짐작해 붙임 (맞는 작가 폴더가 꼭 하나일 때만)</summary>
+    /// <param name="problems">이번 찾기의 문제들 (짐작을 붙인 것으로 바꿔 넣음)</param>
+    /// <param name="loose">그 가운데 판 폴더 없는 폴더의 문제 자리</param>
+    /// <param name="artists">찾은 작가 폴더들</param>
+    /// <remarks>작가 폴더의 열쇠는 [작가]가 붙은 폴더가 있을 때만 처음 한 번 지음 (판 폴더 바로 아래 이름만 읽음)</remarks>
+    private static void GuessArtists(List<ScanProblem> problems, List<int> loose, IReadOnlyList<ArtistFolder> artists)
+    {
+        List<(ArtistFolder Artist, HashSet<string> Keys)>? keyed = null;
+        foreach (int at in loose)
+        {
+            var name = SeriesNames.ArtistOf(IoPath.GetFileName(problems[at].Path));
+            if (name.Length == 0) continue;   // 맨 앞에 [작가]가 없음
+            keyed ??= [.. artists.Select(a => (a, KeysOf(a)))];
+            var matches = keyed.Where(k => k.Keys.Contains(name)).Take(2).ToList();
+            if (matches.Count == 1) problems[at] = problems[at] with { Guess = new ArtistGuess(name, matches[0].Artist.Path) };
+        }
+    }
+
+    /// <summary>작가 폴더의 [작가] 열쇠: 작가 폴더 이름 + 판 폴더 바로 아래 폴더 이름의 [작가] (대소문자 무시)</summary>
+    /// <remarks>못 읽는 판 폴더는 건너뜀 (짐작이 안 붙을 뿐)</remarks>
+    private static HashSet<string> KeysOf(ArtistFolder artist)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { artist.Name.Trim() };
+        foreach (var folder in artist.ClassFolders)
+        {
+            try
+            {
+                foreach (var dir in new DirectoryInfo(folder.Path).EnumerateDirectories().Where(BookScanner.Enters))
+                    if (SeriesNames.ArtistOf(dir.Name) is { Length: > 0 } key) keys.Add(key);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        }
+        return keys;
     }
 
     /// <summary>폴더가 작가 폴더의 완료·중복·학습이거나 그 안인지 (특수 이름의 폴더이고 그 부모에 판 폴더가 있음)</summary>

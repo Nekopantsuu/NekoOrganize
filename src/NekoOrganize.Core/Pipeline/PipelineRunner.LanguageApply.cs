@@ -24,6 +24,7 @@ public partial class PipelineRunner
         var todo = plan.Items.Where(i => i.Moves && picked.Contains(i)).ToList();
         var rescan = ArtistRescanner(everyClass: false);
         var cache = LanguageCache.Load(Path.Combine(CacheDirOverride ?? AppSettings.CacheDir, "languages.json"));   // loc:none
+        var prints = FingerprintCache.Load(PrintsPath);
         int finished = 0, moved = 0, failed = 0;
         var dirs = new List<string>();
         try
@@ -45,6 +46,7 @@ public partial class PipelineRunner
                             var record = MoveLanguageItem(item, current, done);
                             done.Add((item, record));
                             cache.Rename(record.From, record.To);
+                            prints.Rename(record.From, record.To);   // 판 폴더 안이라 작가 찾기가 다시 훑음
                             moved++;
                         }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
@@ -65,6 +67,7 @@ public partial class PipelineRunner
         finally
         {
             cache.Save();
+            SaveMovedPrints(prints);
         }
         return Task.FromResult(new ApplyResult(moved, failed, dirs));
 

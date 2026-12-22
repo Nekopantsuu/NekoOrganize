@@ -159,4 +159,46 @@ public class DescribeTests
         Assert.Equal("이 판을 NekoManga로 번역한 결과가 끝나서 원본은 학습 자료로 간다냥",
             Describe.Reason(new ArtistPlanItem(source, ArtistAction.ToTraining, result.Book, null, Linked: true)));
     }
+
+    [Fact]
+    public void Problem_WithAGuess_NamesTheArtistFolder()
+    {
+        var plain = new ScanProblem(@"D:\모음\[도지로] 새 작품", "판 폴더(미번역·번역·무검열)가 없어 건너뛰었다냥");
+        Assert.Equal(plain.Message, Describe.Problem(plain));
+
+        var text = Describe.Problem(plain with { Guess = new ArtistGuess("도지로", @"D:\모음\도지로 폴더") });
+
+        Assert.StartsWith(plain.Message, text);
+        Assert.Contains("[도지로]", text);
+        Assert.Contains("'도지로 폴더'", text);
+    }
+
+    [Fact]
+    public void Reason_EveryUndoBlock_HasItsOwnText()
+    {
+        var record = new SeriesRecord(@"D:\A\번역\T", "2026-12-22T10:00:00", [new("1-001.jpg", @"D:\A\번역\T 1\p1.jpg"), new("2-001.jpg", @"D:\A\번역\T 2\p5.jpg")]);
+        var volumes = SeriesUndoPlanner.VolumesOf(record);
+
+        var texts = Enum.GetValues<SeriesUndoBlock>().Select(b => Describe.Reason(new SeriesUndo(@"D:\A", record, volumes, b))).ToList();
+
+        Assert.All(texts, t => Assert.False(string.IsNullOrWhiteSpace(t)));
+        Assert.Equal(texts.Count, texts.Distinct().Count());
+        Assert.Contains("권 2개", texts[0]);                                   // 풀 수 있으면 권·쪽 수
+        Assert.Equal("2번째 · 1쪽 · T 2", Describe.UndoVolume(volumes[1], 2));
+    }
+
+    [Fact]
+    public void SeriesTexts_AnUndoneSeries_AndTheMergedSeriesCount()
+    {
+        var volume = new SeriesVolume(Book("T 1", BookClass.Translated), 1, false);
+        var undone = new SeriesGroup(@"D:\A", "T", [volume], @"D:\만화\T", SeriesReview.Undone);
+        Assert.NotEqual(Describe.Reason(undone with { Review = SeriesReview.None }), Describe.Reason(undone));
+
+        var record = new SeriesRecord(@"D:\A\번역\T", "t", [new("1-001.jpg", @"D:\A\번역\T 1\p1.jpg")]);
+        var volumes = SeriesUndoPlanner.VolumesOf(record);
+        var plan = new SeriesPlan([], "b") { Undos = [new SeriesUndo(@"D:\A", record, volumes), new SeriesUndo(@"D:\A", record, volumes, SeriesUndoBlock.Gone)] };
+
+        Assert.EndsWith(" · 합친 시리즈 2개 (풀 수 있는 것 1개)", Describe.Summary(plan));
+        Assert.DoesNotContain("합친 시리즈", Describe.Summary(new SeriesPlan([], "b")));
+    }
 }

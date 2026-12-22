@@ -166,7 +166,7 @@ public partial class MainWindow
         foreach (var row in _rows) row.Refresh();
         foreach (var row in _langRows) row.Refresh();
         foreach (var row in _seriesRows) row.Refresh();
-        ShowSeriesPreview(SeriesList.SelectedItem as SeriesRow);
+        ShowSeriesPreview(SeriesList.SelectedItem as ResultRow);
         SkipList.Items.Refresh();
         if (_cts == null && TxtStatus.Text == _summaryShown)
         {

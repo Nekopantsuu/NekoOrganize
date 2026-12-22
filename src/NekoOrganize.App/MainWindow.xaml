@@ -426,7 +426,7 @@
                                                 <DataTemplate>
                                                     <StackPanel Orientation="Horizontal">
                                                         <CheckBox IsChecked="{Binding Checked, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" MinWidth="0" Padding="0" Margin="0,0,4,0"
-                                                                  Visibility="{Binding CanMerge, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center"/>
+                                                                  Visibility="{Binding CanCheck, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center"/>
                                                         <TextBlock Text="{Binding ActionText}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </DataTemplate>
@@ -538,7 +538,7 @@
                                ToolTip="체크한 줄의 작품을 읽은 언어의 폴더로 옮긴다냥. 지우지도 덮지도 않는다냥"/>
                     <ui:Button x:Name="BtnApplySeries" Content="📚 시리즈 합치기" Click="BtnApplySeries_Click" Padding="14,6" Margin="8,0,0,0"
                                Appearance="Caution" IsEnabled="False" Visibility="Collapsed"
-                               ToolTip="체크한 시리즈의 권들을 시리즈마다 한 폴더로 합친다냥. 그림은 지우지 않는다냥"/>
+                               ToolTip="체크한 시리즈는 한 폴더로 합치고, 체크한 합친 시리즈는 기록대로 되돌린다냥. 그림은 지우지 않는다냥"/>
                     <ui:Button x:Name="BtnUpdate" Content="🎀 새 버전!" Click="BtnUpdate_Click"
                                Appearance="Caution" Padding="14,6" Margin="8,0,0,0" Visibility="Collapsed"/>
                 </WrapPanel>
