@@ -8,6 +8,8 @@ using ColorConverter = System.Windows.Media.ColorConverter;
 using Pen = System.Windows.Media.Pen;
 using Application = System.Windows.Application;
 using System.Windows.Media.Imaging;
+using NekoOrganize.Core;
+using NekoOrganize.Core.Engine;
 
 namespace NekoOrganize.App;
 
@@ -94,7 +96,7 @@ public static class LogoArt
     {
         int[] sizes = [256, 64, 48, 40, 32, 24, 20, 16];
         var tone = new SolidColorBrush(Color.FromRgb(0xD6, 0xD6, 0xD6));
-        var pngs = new List<byte[]>();
+        var frames = new List<(int Size, byte[] Png)>();
         foreach (var size in sizes)
         {
             var drawing = Build(Brushes.Black, Brushes.White, tone, simple: size <= 32);   // 작은 크기는 단순한 그림 (세부가 1픽셀 아래로 뭉개짐)
@@ -113,22 +115,10 @@ public static class LogoArt
             enc.Frames.Add(BitmapFrame.Create(rtb));
             using var ms = new MemoryStream();
             enc.Save(ms);
-            pngs.Add(ms.ToArray());
+            frames.Add((size, ms.ToArray()));
         }
 
-        // ICO 컨테이너 (PNG 항목, Vista 이후 지원)
-        using var f = new BinaryWriter(File.Create(path));
-        f.Write((ushort)0); f.Write((ushort)1); f.Write((ushort)sizes.Length);
-        int offset = 6 + 16 * sizes.Length;
-        for (int i = 0; i < sizes.Length; i++)
-        {
-            int sz = sizes[i];
-            f.Write((byte)(sz == 256 ? 0 : sz)); f.Write((byte)(sz == 256 ? 0 : sz));
-            f.Write((byte)0); f.Write((byte)0);
-            f.Write((ushort)1); f.Write((ushort)32);
-            f.Write(pngs[i].Length); f.Write(offset);
-            offset += pngs[i].Length;
-        }
-        foreach (var p in pngs) f.Write(p);
+        // ICO 컨테이너 (PNG 항목, Vista 이후 지원) — 묶기는 표지 아이콘과 같은 것
+        ImgIo.WriteAllBytesAtomic(path, CoverIcon.PackIco(frames));
     }
 }

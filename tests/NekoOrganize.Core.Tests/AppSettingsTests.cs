@@ -88,6 +88,17 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public void Defaults_CoverIcons_IsOff()
+    {
+        // 표지 아이콘은 시험 중이라 기본 끔 — 작가 폴더 방식과 둘 다 켜야 실제로 켜짐
+        Assert.False(new AppSettings().UseCoverIcons);
+        Assert.False(new AppSettings().CoverIconsOn);
+        Assert.False(new AppSettings { UseCoverIcons = true }.CoverIconsOn);
+        Assert.False(new AppSettings { UseArtistMode = true }.CoverIconsOn);
+        Assert.True(new AppSettings { UseArtistMode = true, UseCoverIcons = true }.CoverIconsOn);
+    }
+
+    [Fact]
     public void Defaults_LanguageSort_IsOff_AndTheFolderNamesAreKorean()
     {
         // 언어로 나누기는 시험 중이라 기본 끔

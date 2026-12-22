@@ -70,6 +70,7 @@ public partial class MainWindow
         _skipped.Clear();
         _languageProblems.Clear();
         _seriesProblems.Clear();
+        _coverProblems.Clear();
         GroupByArtist(false);
         for (int g = 0; g < plan.Groups.Count; g++)
         {
@@ -106,6 +107,7 @@ public partial class MainWindow
         _skipped.Clear();
         _languageProblems.Clear();
         _seriesProblems.Clear();
+        _coverProblems.Clear();
         // 목록은 작가 → 묶음 → 줄 (작가 이름표와 작가마다의 묶음 번호는 계획이 정함)
         var listing = plan.Listing();
         for (int g = 0; g < plan.Groups.Count; g++)

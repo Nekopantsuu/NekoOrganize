@@ -110,6 +110,20 @@ public static class NekoResults
         }
     }
 
+    /// <summary>작품 폴더 안에 아직 모르는 NekoManga 결과 폴더가 있는지 (이름이 _neko로 끝나거나 owner 기록이 있음 — 못 읽으면 있는 것으로 봄)</summary>
+    /// <param name="known">이미 아는 결과로 치고 넘어갈 폴더 경로들</param>
+    internal static bool NewResultInside(string folder, HashSet<string> known)
+    {
+        try
+        {
+            var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            return Directory.EnumerateDirectories(folder, "*", options).Any(d =>
+                !known.Contains(d) && IoPath.GetFileName(d) != SidecarFolder
+                && (IsResultFolder(IoPath.GetFileName(d)) || HasOwners(d) != false));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return true; }
+    }
+
     /// <summary>결과 폴더의 owner들이 원본으로 가리키는 작품 폴더들 (지문을 안 냄 — 얽힌 원본을 찾는 데 씀)</summary>
     /// <param name="resultFolder">결과 폴더</param>
     /// <returns>원본 폴더의 전체 경로들 (겹치지 않게)</returns>

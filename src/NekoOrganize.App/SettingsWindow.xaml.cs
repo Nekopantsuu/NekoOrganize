@@ -32,6 +32,7 @@ public partial class SettingsWindow
         SwTrainingPairs.IsChecked = s.CollectTrainingPairs;
         SwLanguageSort.IsChecked = s.UseLanguageSort;
         SwSeriesMerge.IsChecked = s.UseSeriesMerge;
+        SwCoverIcons.IsChecked = s.UseCoverIcons;
         TxtLanguageJapanese.Text = s.LanguageJapaneseName;
         TxtLanguageChinese.Text = s.LanguageChineseName;
         TxtLanguageEnglish.Text = s.LanguageEnglishName;
@@ -74,6 +75,7 @@ public partial class SettingsWindow
         s.CollectTrainingPairs = SwTrainingPairs.IsChecked == true;
         s.UseLanguageSort = SwLanguageSort.IsChecked == true;
         s.UseSeriesMerge = SwSeriesMerge.IsChecked == true;
+        s.UseCoverIcons = SwCoverIcons.IsChecked == true;
         s.LanguageJapaneseName = languages.Japanese;
         s.LanguageChineseName = languages.Chinese;
         s.LanguageEnglishName = languages.English;

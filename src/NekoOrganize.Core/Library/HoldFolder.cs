@@ -180,26 +180,27 @@ public static partial class HoldFolder
                          || IsUnder(target, book.Path)
                          || (keepInPlace ?? []).Concat(keeper is null ? [] : [keeper.Path]).Any(p => IsUnder(p, book.Path))
                          || BookScanner.HasOtherContent(book.Path);
-        // 옮기면 경로가 탐색기의 한도를 넘게 되는 작품은 안 옮김 (열지도 되돌리지도 못하게 됨) — 폴더째면 안의 모든 파일(사이드카 포함), 쪽만이면 쪽 이름. 원래부터 넘던 작품은 그대로 옮김
+        // 옮기면 경로가 탐색기의 한도를 넘게 되는 작품은 안 옮김 (열지도 되돌리지도 못하게 됨) — 폴더째면 안의 파일(사이드카 포함, 찌꺼기 이름은 안 셈), 쪽만이면 쪽 이름. 원래부터 넘던 작품은 그대로 옮김
         int longest = filesOnly ? 1 + book.Pages.Select(p => p.Name.Length).DefaultIfEmpty(0).Max() : LongestInside(book.Path);
         if (target.Length + longest >= MaxExplorerPath && book.Path.Length + longest < MaxExplorerPath)
             throw new IOException(Loc.F($"옮기면 경로가 {MaxExplorerPath}자를 넘어 탐색기로 못 연다냥 — 폴더 이름을 줄이고 다시 찾아 줘냥"));
         return filesOnly;
     }
 
-    /// <summary>폴더 안 파일의 가장 긴 상대 경로 + 구분자 1 (숨김·점 폴더 포함, 링크는 안 따라감)</summary>
+    /// <summary>폴더 안 파일의 가장 긴 상대 경로 + 구분자 1 (숨김·점 폴더 포함, 찌꺼기 이름의 파일은 안 셈, 링크는 안 따라감)</summary>
     private static int LongestInside(string folder)
     {
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
         int root = Path.TrimEndingDirectorySeparator(folder).Length + 1;
-        return 1 + Directory.EnumerateFiles(folder, "*", options).Select(f => f.Length - root).DefaultIfEmpty(0).Max();
+        return 1 + Directory.EnumerateFiles(folder, "*", options).Where(f => !BookScanner.IsLitterFile(Path.GetFileName(f)))
+            .Select(f => f.Length - root).DefaultIfEmpty(0).Max();
     }
 
     /// <summary>다시 해 보기 전에 기다리는 시간 (ms)</summary>
     private static readonly int[] RetryWaitsMs = [100, 300];
 
     /// <summary>옮기기 하나를 함 — 다른 프로그램(동기화·백신)이 잠깐 쥔 것이면 잠시 뒤 다시 해 봄 (두 번까지)</summary>
-    private static void Retrying(Action move)
+    internal static void Retrying(Action move)
     {
         for (int attempt = 0; ; attempt++)
         {

@@ -11,7 +11,7 @@ using Velopack;
 namespace NekoOrganize.App;
 
 /// <summary>메인 창의 뼈대: 시작·닫기, 작업 중 상태, 화면 언어, 설정 창, 업데이트</summary>
-/// <remarks>일마다 partial로 나눔: Library(분류 카드) · Artist(모음 폴더 카드·방식 바꾸기) · Find(찾기·결과 목록) · Apply(정리·보관 폴더) · Preview(미리보기) · Language(언어로 나누기) · Series(시리즈 합치기)</remarks>
+/// <remarks>일마다 partial로 나눔: Library(분류 카드) · Artist(모음 폴더 카드·방식 바꾸기) · Find(찾기·결과 목록) · Apply(정리·보관 폴더) · Preview(미리보기) · Language(언어로 나누기) · Series(시리즈 합치기) · Covers(표지 아이콘)</remarks>
 public partial class MainWindow
 {
     private readonly UpdateService _update = new();
@@ -37,6 +37,7 @@ public partial class MainWindow
         InitResults();
         InitLanguage();
         InitSeries();
+        InitCovers();
         FillColumn(SeriesList, ColSeriesTitle, 160);
         FillColumn(PlanList, ColPlanName, 110);
         FillColumn(LangList, ColLangName, 160);
@@ -102,6 +103,7 @@ public partial class MainWindow
         foreach (var row in _rows) row.Locked = busy;   // 도는 중에는 체크를 못 바꿈 (이미 넘긴 줄은 풀어도 옮겨짐)
         foreach (var row in _langRows) row.Locked = busy;
         foreach (var row in _seriesRows) row.Locked = busy;
+        foreach (var row in _coverRows) row.Locked = busy;
         RefreshApplyButton();
     }
 
@@ -167,6 +169,7 @@ public partial class MainWindow
         foreach (var row in _langRows) row.Refresh();
         foreach (var row in _seriesRows) row.Refresh();
         ShowSeriesPreview(SeriesList.SelectedItem as ResultRow);
+        foreach (var row in _coverRows) row.Refresh();   // 미리보기의 글도 줄에서 옴
         SkipList.Items.Refresh();
         if (_cts == null && TxtStatus.Text == _summaryShown)
         {

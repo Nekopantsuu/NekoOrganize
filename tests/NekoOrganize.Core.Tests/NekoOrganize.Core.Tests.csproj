@@ -23,4 +23,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 표지 ICO 묶기(CoverIcon.PackIco)의 골든: 커밋된 앱 아이콘 src\NekoOrganize.App\app.ico의 사본. app.ico를 바꾸면 같이 바꿈 -->
+    <None Update="TestData\app.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

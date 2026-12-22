@@ -2,7 +2,7 @@ using OpenCvSharp;
 
 namespace NekoOrganize.Core;
 
-/// <summary>쪽 그림 읽기와 글·바이트 파일 쓰기의 관문 (한글·일본어 경로에서도 안 깨짐)</summary>
+/// <summary>쪽 그림 읽기와 글·바이트·숨김 파일 쓰기의 관문 (한글·일본어 경로에서도 안 깨짐)</summary>
 /// <remarks>
 /// Cv2.ImRead는 경로를 ANSI로 넘겨 한글·일본어 경로에서 터짐 → 파일은 .NET이 읽고 OpenCV는 메모리 버퍼만 처리함.
 /// 못 읽은 그림은 빈 Mat → 호출부가 Empty()를 보고 그 쪽을 "읽지 못함"으로 둠.
@@ -55,16 +55,27 @@ public static class ImgIo
     /// <returns>그림. 못 읽으면 빈 Mat (없는 파일·잠긴 파일·0바이트·깨진 파일·코덱 없는 형식)</returns>
     public static Mat Read(string path, ImreadModes mode = ImreadModes.Color)
     {
-        try
-        {
-            var bytes = File.ReadAllBytes(path);
-            if (bytes.Length == 0) return new Mat();   // 0바이트면 ImDecode가 던짐
-            return Cv2.ImDecode(bytes, mode);
-        }
+        try { return Decode(File.ReadAllBytes(path), mode); }
         catch (Exception ex) when (!IsLoadFailure(ex))
         {
             return new Mat();
         }
+    }
+
+    /// <summary>파일의 바이트를 읽음</summary>
+    /// <returns>파일 내용. 입출력 오류(없음·잠김·권한)는 그대로 던짐</returns>
+    /// <remarks>못 읽은 것과 읽었는데 안 풀리는 것을 가려야 하는 곳(표지 쪽)이 씀 → 풀기는 Decode로</remarks>
+    public static byte[] ReadFileBytes(string path) => File.ReadAllBytes(path);
+
+    /// <summary>그림 파일의 바이트를 풂</summary>
+    /// <param name="bytes">그림 파일 내용</param>
+    /// <param name="mode">읽기 방식</param>
+    /// <returns>그림. 못 풀면 빈 Mat (0바이트·깨진 바이트·코덱 없는 형식)</returns>
+    public static Mat Decode(byte[] bytes, ImreadModes mode = ImreadModes.Color)
+    {
+        if (bytes.Length == 0) return new Mat();   // 0바이트면 ImDecode가 던짐
+        try { return Cv2.ImDecode(bytes, mode); }
+        catch (Exception ex) when (!IsLoadFailure(ex)) { return new Mat(); }
     }
 
     /// <summary>그림 파일의 탓이 아니라 읽는 부품(네이티브 DLL)이 안 뜬 예외인지 (이것은 삼키지 않음 — 모든 쪽이 못 읽은 쪽이 됨)</summary>
@@ -180,6 +191,29 @@ public static class ImgIo
     public static void WriteAllBytesAtomic(string path, byte[] bytes) =>
         WriteViaTemp(path, p => File.WriteAllBytes(p, bytes));
 
+    /// <summary>작품 폴더 안의 숨김 파일(표지 아이콘·desktop.ini)을 임시 파일 뒤 바꿔치기로 씀</summary>
+    /// <param name="path">최종 파일 경로</param>
+    /// <param name="bytes">쓸 내용</param>
+    /// <param name="attributes">파일에 걸 속성 (바꿔치기 전에 임시 파일에 걸어 그대로 가져가게 함. 보관은 이름 바꾸기가 더함)</param>
+    /// <param name="replace">있는 파일을 바꿀지. false인데 있으면 IOException (덮지 않음)</param>
+    /// <remarks>
+    /// 폴더를 만들지 않음 → 부모 폴더가 없으면 DirectoryNotFoundException (그사이 옮겨진 작품 폴더를 껍데기로 되살리지 않게).
+    /// 임시 이름은 점으로 시작함 (남아도 찌꺼기라 작품 폴더의 "다른 것"이 안 됨).
+    /// 제자리 쓰기로 물러나지 않음 (숨김·시스템·읽기 전용 파일은 제자리 쓰기가 늘 거부됨). 읽기 전용 대상은 풀지 않고 실패.
+    /// </remarks>
+    public static void WriteHiddenAtomic(string path, byte[] bytes, FileAttributes attributes, bool replace)
+    {
+        var tmp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $".nekoorg-{Guid.NewGuid().ToString("N")[..8]}.part");
+        var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None);   // 부모 폴더가 없으면 여기서 던짐
+        try
+        {
+            using (stream) stream.Write(bytes);
+            File.SetAttributes(tmp, attributes);
+            MoveRetrying(tmp, path, replace);
+        }
+        finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }   // 이 호출이 만든 임시 파일만 치움
+    }
+
     /// <summary>임시 파일에 다 쓴 뒤 제자리로 교체함</summary>
     /// <param name="path">최종 파일 경로</param>
     /// <param name="write">경로를 받아 그 파일에 쓰는 동작</param>
@@ -226,4 +260,24 @@ public static class ImgIo
             }
         }
     }
+
+    /// <summary>다 쓴 임시 파일을 제자리로 옮김. 잠깐 막힌 것이면 다시 해 보고 끝내 안 되면 던짐</summary>
+    /// <param name="tmp">다 쓴 임시 파일</param>
+    /// <param name="path">대상 경로</param>
+    /// <param name="replace">있는 파일을 바꿀지</param>
+    private static void MoveRetrying(string tmp, string path, bool replace)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try { File.Move(tmp, path, overwrite: replace); return; }
+            catch (Exception ex) when (attempt < MoveRetryMs.Length && IsTransient(ex))
+            {
+                Thread.Sleep(MoveRetryMs[attempt]);
+            }
+        }
+    }
+
+    /// <summary>잠깐 막힌 것일 수 있는 오류인지 (접근 거부 5·공유 위반 32·잠금 위반 33 — 이미 있음 183은 아님)</summary>
+    private static bool IsTransient(Exception ex) =>
+        ex is UnauthorizedAccessException || (ex is IOException && (ex.HResult & 0xFFFF) is 32 or 33);
 }

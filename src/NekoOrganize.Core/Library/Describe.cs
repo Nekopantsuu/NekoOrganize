@@ -194,6 +194,62 @@ public static class Describe
         return plan.Undos.Count > 0 ? found + Loc.F($" · 합친 시리즈 {plan.Undos.Count}개 (풀 수 있는 것 {plan.Undos.Count(u => !u.Blocked)}개)") : found;
     }
 
+    /// <summary>표지 줄의 상태 이름 (목록의 칸)</summary>
+    public static string State(CoverItem item) => item.State switch
+    {
+        CoverState.Tied or CoverState.Unreadable or CoverState.ForeignIni or CoverState.ForeignIco => Loc.T("손대지 않음"),
+        CoverState.Current => Loc.T("표지 있음"),
+        CoverState.Stale => Loc.T("표지가 낡음"),
+        CoverState.Leftover => Loc.T("남은 표지"),
+        CoverState.New => Loc.T("표지 없음"),
+        _ => Loc.T("입힐 수 없음"),
+    };
+
+    /// <summary>표지 줄이 왜 그 상태인지 (고른 줄의 까닭)</summary>
+    public static string Reason(CoverItem item) => (item.State, item.Reason) switch
+    {
+        (CoverState.Tied, _) => Loc.T("NekoManga 결과가 얽힌 폴더라 손대지 않는다냥"),
+        (CoverState.Unreadable, _) => Loc.T("표지 파일을 읽지 못해 이 앱이 만든 것인지 몰라 손대지 않는다냥"),
+        (CoverState.ForeignIni, _) => Loc.T("이 앱이 만들지 않은 desktop.ini가 있어 손대지 않는다냥"),
+        (CoverState.ForeignIco, _) => Loc.T("이 앱이 만들지 않은 표지 아이콘 파일이 있어 손대지 않는다냥"),
+        (CoverState.Current, CoverReason.IcoOffline) => Loc.T("표지가 맞게 달려 있다냥 — 아이콘 파일이 온라인 전용이라 열어 보지 않았다냥"),
+        (CoverState.Current, _) => Loc.T("표지가 맞게 달려 있다냥"),
+        (CoverState.Stale, CoverReason.PageChanged) => Loc.T("표지로 쓴 쪽이나 그 앞의 쪽이 바뀌어서 다시 입힌다냥"),
+        (CoverState.Stale, CoverReason.IconMissing) => Loc.T("표지 아이콘 파일이 없어져서 다시 입힌다냥"),
+        (CoverState.Stale, CoverReason.IconOld) => Loc.T("표지를 바꾸다 멈춘 것 같아 다시 입힌다냥"),
+        (CoverState.Stale, CoverReason.SystemMissing) => Loc.T("폴더의 시스템 속성이 빠져서 다시 입힌다냥"),
+        (CoverState.New, _) when item.NeedsReview => Loc.T("전에 걷은 작품이다냥 — 다시 입힐지 보고 골라 줘냥"),
+        (CoverState.New, _) => Loc.T("아직 표지가 없어 첫 쪽으로 입힌다냥"),
+        (CoverState.Leftover, _) => Loc.F($"{Blocker(item.Reason)} — 달려 있던 표지는 걷을 수 있다냥"),
+        (CoverState.Blocked, _) => Blocker(item.Reason),
+        _ => State(item),
+    };
+
+    /// <summary>표지를 달 수 없는 까닭의 글</summary>
+    private static string Blocker(CoverReason reason) => reason switch
+    {
+        CoverReason.OutsideDone => Loc.F($"{ArtistNames.DoneFolder} 폴더 밖이라 표지를 달 수 없다냥"),
+        CoverReason.NoPages => Loc.T("폴더에 쪽이 없어 표지를 달 수 없다냥"),
+        CoverReason.DoneRoot => Loc.F($"{ArtistNames.DoneFolder} 폴더 자신이라 표지를 달지 않는다냥"),
+        CoverReason.NotLeaf => Loc.T("안에 다른 작품이 있어 표지를 달지 않는다냥"),
+        CoverReason.Hidden => Loc.T("숨긴 폴더라 표지를 달지 않는다냥"),
+        CoverReason.OtherContent => Loc.T("폴더에 쪽 말고 다른 것이 있어 표지를 달지 않는다냥"),
+        CoverReason.NoReadablePage => Loc.T("이 앱이 읽을 수 있는 쪽이 없어 표지를 달 수 없다냥"),
+        CoverReason.LongPath => Loc.F($"desktop.ini까지 경로가 {HoldFolder.MaxExplorerPath}자를 넘어 표지를 달 수 없다냥"),
+        _ => Loc.T("표지를 달 수 없다냥"),
+    };
+
+    /// <summary>표지 찾기 결과 한 줄 요약</summary>
+    public static string Summary(CoverPlan plan)
+    {
+        var items = plan.Items;
+        if (items.Count == 0) return Loc.T("표지를 찾지 못했다냥 — 달 작품도 걷을 표지도 없다냥");
+        int Count(params CoverState[] states) => items.Count(i => states.Contains(i.State));
+        var found = Loc.F($"새로 입힐 것 {Count(CoverState.New)}개 · 낡은 것 {Count(CoverState.Stale)}개 · 이미 있는 것 {Count(CoverState.Current)}개 · 남은 표지 {Count(CoverState.Leftover)}개 · 입힐 수 없는 것 {Count(CoverState.Blocked)}개 · 손대지 않는 것 {Count(CoverState.Tied, CoverState.Unreadable, CoverState.ForeignIni, CoverState.ForeignIco)}개");
+        int review = items.Count(i => i.NeedsReview);
+        return review > 0 ? found + Loc.F($" · 확인 필요 {review}개는 체크를 풀어 두었다냥") : found;
+    }
+
     /// <summary>읽은 언어의 이름 (목록의 칸)</summary>
     public static string Language(BookLanguage language) => language switch
     {

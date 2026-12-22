@@ -1,5 +1,6 @@
 // 작가 폴더 방식의 정리: 고른 줄을 묶음마다 한 덩어리로 완료·중복·학습에 옮기고 기록함 (옮기는 일은 HoldFolder)
 using NekoOrganize.Core.Library;
+using static NekoOrganize.Core.Library.NekoResults;
 
 namespace NekoOrganize.Core.Pipeline;
 
@@ -283,20 +284,6 @@ public partial class PipelineRunner
         var target = ArtistTargets.DoneTarget(item.Item);
         if (taken(target)) throw new IOException(Loc.T("완료에 같은 이름이 이미 있다냥 — 덮지 않는다냥"));
         return target;
-    }
-
-    /// <summary>작품 폴더 안에 계획이 모르는 NekoManga 결과 폴더가 있는지 (이름이 _neko로 끝나거나 owner 기록이 있음 — 못 읽으면 있는 것으로 봄)</summary>
-    /// <param name="known">계획의 묶음에 든 작품 경로들 (이미 아는 결과)</param>
-    private static bool NewResultInside(string folder, HashSet<string> known)
-    {
-        try
-        {
-            var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
-            return Directory.EnumerateDirectories(folder, "*", options).Any(d =>
-                !known.Contains(d) && Path.GetFileName(d) != NekoResults.SidecarFolder
-                && (NekoResults.IsResultFolder(Path.GetFileName(d)) || NekoResults.HasOwners(d) != false));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return true; }
     }
 
     /// <summary>줄의 근거가 된 남는 판의 줄 (없으면 null)</summary>

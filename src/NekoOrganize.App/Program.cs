@@ -47,6 +47,14 @@ public static class Program
             RunSeriesHeadless(args.Skip(seriesIdx + 1).TakeWhile(a => !a.StartsWith("--")).ToList(), apply: args.Contains("--apply"), undo: args.Contains("--undo"));
             return;
         }
+        // 완료 표지 아이콘의 찾기를 창 없이 돌림: NekoOrganize.exe --run-covers <모음 폴더> … [--revert] [--apply]
+        // 로그는 <첫 모음 폴더>.runlog.txt. --apply면 확인 필요가 아닌 줄에 표지를 묻지 않고 입히고, --revert --apply면 걷을 수 있는 줄을 묻지 않고 걷음
+        var coversIdx = Array.IndexOf(args, "--run-covers");
+        if (coversIdx >= 0)
+        {
+            RunCoversHeadless(args.Skip(coversIdx + 1).TakeWhile(a => !a.StartsWith("--")).ToList(), apply: args.Contains("--apply"), revert: args.Contains("--revert"));
+            return;
+        }
         var languageIdx = Array.IndexOf(args, "--run-language");
         if (languageIdx >= 0 && languageIdx + 1 < args.Length)
         {
@@ -230,6 +238,54 @@ public static class Program
             {
                 var result = runner.ApplySeriesAsync(plan, [.. plan.Groups.Where(g => !g.NeedsReview)], progress, CancellationToken.None).GetAwaiter().GetResult();
                 Line($"APPLY merged {result.Moved} failed {result.Failed} | {string.Join(" ; ", result.RunDirs)}");
+            }
+        });
+    }
+
+    /// <summary>창 없이 완료 표지 아이콘의 찾기를 돌리고 로그를 남김</summary>
+    /// <param name="rootArgs">모음 폴더 인자들</param>
+    /// <param name="apply">true면 확인 필요가 아닌 줄에 표지를 묻지 않고 입힘 (revert와 같이 주면 대신 걷음)</param>
+    /// <param name="revert">true면 apply가 입히지 않고 걷을 수 있는 줄의 표지를 걷음</param>
+    private static void RunCoversHeadless(List<string> rootArgs, bool apply, bool revert)
+    {
+        var roots = rootArgs.Select(r => LibraryFolder.Normalize(Path.GetFullPath(r))).Where(r => r.Length > 0).ToList();
+        RunLogged(roots.Count > 0 ? roots[0] : null, Line =>
+        {
+            if (roots.Count == 0) throw new ArgumentException("인자는 모음 폴더 경로들이다");
+            // 지금 설정에 모음 폴더만 인자로 바꿔 돎 (저장 안 함, 스위치는 Core가 안 봄)
+            var settings = AppSettings.Load();
+            settings.ArtistRoots = ArtistLibrary.FormatRoots(roots);
+            using var runner = new PipelineRunner(settings);
+            var written = new Dictionary<string, (int Page, long Bytes, double Ms)>(StringComparer.OrdinalIgnoreCase);
+            runner.CoverWritten = (folder, page, bytes, ms) => written[folder] = (page, bytes, ms);
+            var progress = new SyncProgress(p =>
+            {
+                if (p.Item == null) return;
+                if (p.Error != null) Line($"FAILED {p.Item} | {p.Error}");
+                else if (p.MovedTo != null) Line($"REMOVED {p.Item} -> {p.MovedTo}{(p.Warning != null ? $" | WARN {p.Warning}" : "")}");
+                else if (written.Remove(p.Item, out var w)) Line($"APPLIED {p.Item} | page {w.Page} | {w.Bytes}B | {w.Ms:0}ms{(p.Warning != null ? $" | WARN {p.Warning}" : "")}");
+                else if (p.Warning != null) Line($"WARN {p.Item} | {p.Warning}");
+            });
+            var plan = runner.RunCoversAsync(roots, progress, CancellationToken.None).GetAwaiter().GetResult();
+            foreach (var i in plan.Items)
+                Line($"COVER {i.State} | {i.Reason} | page {(i.GuessPage >= 0 ? (i.GuessPage + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : "-")} | {i.Pages.Count}p | {i.Folder}");
+            int Count(CoverState s) => plan.Items.Count(i => i.State == s);
+            Line($"COVERS {plan.Items.Count} | NEW {Count(CoverState.New)} | STALE {Count(CoverState.Stale)} | CURRENT {Count(CoverState.Current)} | LEFTOVER {Count(CoverState.Leftover)} | BLOCKED {Count(CoverState.Blocked)} | REVIEW {plan.Items.Count(i => i.NeedsReview)} | PROBLEMS {runner.Problems.Count}");
+            foreach (var p in runner.Problems) Line($"PROBLEM {p.Path} | {Describe.Problem(p)}");
+            if (apply && revert)
+            {
+                // 걷기만 (입히지 않음)
+                var result = runner.RemoveCoversAsync(plan, [.. plan.Items.Where(i => i.CanRemove)], progress, CancellationToken.None).GetAwaiter().GetResult();
+                Line($"REMOVE removed {result.Moved} failed {result.Failed} | {string.Join(" ; ", result.RunDirs)}");
+            }
+            else if (apply)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var result = runner.ApplyCoversAsync(plan, [.. plan.Items.Where(i => i.CanApply && !i.NeedsReview)], progress, CancellationToken.None).GetAwaiter().GetResult();
+                // 나란히 수는 환경변수로 바꿈 (러너와 같은 범위 1~4, 기본 2)
+                int parallel = int.TryParse(Environment.GetEnvironmentVariable("NEKOORG_COVER_PARALLEL"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) && n is >= 1 and <= 4 ? n : 2;
+                double avg = result.Moved > 0 ? watch.Elapsed.TotalMilliseconds / result.Moved : 0;
+                Line($"APPLY applied {result.Moved} failed {result.Failed} | TIME {watch.Elapsed.TotalSeconds:0.0}s | AVG {avg:0}ms | PARALLEL {parallel}");
             }
         });
     }

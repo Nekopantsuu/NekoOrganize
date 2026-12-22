@@ -65,10 +65,16 @@ public partial class PipelineRunner
     {
         var problems = new List<ScanProblem>();
         var tags = NameTags.From(settings);
-        var artists = ArtistLibrary.Find(ArtistLibrary.ParseRoots(settings.ArtistRoots), ArtistNames.From(settings), problems)
-            .GroupBy(a => a.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var artists = CurrentArtists(problems);
         return (artistPath, ct) => artists.TryGetValue(artistPath, out var artist)
             ? LanguageScanner.Scan(artist, tags, problems, null, ct, everyClass).ToDictionary(b => b.Book.Path, StringComparer.OrdinalIgnoreCase)
             : null;
     }
+
+    /// <summary>지금 설정의 모음 폴더에 있는 작가 폴더들 (정리 직전에 다시 볼 때 씀)</summary>
+    /// <param name="problems">못 읽은 폴더를 여기에 더함</param>
+    /// <returns>작가 폴더 경로가 열쇠</returns>
+    private Dictionary<string, ArtistFolder> CurrentArtists(ICollection<ScanProblem> problems) =>
+        ArtistLibrary.Find(ArtistLibrary.ParseRoots(settings.ArtistRoots), ArtistNames.From(settings), problems)
+            .GroupBy(a => a.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 }

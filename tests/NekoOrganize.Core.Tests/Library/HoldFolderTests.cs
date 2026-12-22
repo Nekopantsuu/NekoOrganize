@@ -356,6 +356,35 @@ public class HoldFolderTests
     }
 
     [Fact]
+    public void Check_LitterFileLongerThanThePages_DoesNotMakeTheMoveTooLong()
+    {
+        // 폴더째 옮길 때 찌꺼기 이름(숨김 desktop.ini·.cover.ico)은 길이에 안 셈 — 쪽 이름보다 길어도 옮기기를 막지 않음. 쪽은 숨김이어도 그대로 셈(이름으로 가림)
+        using var t = new TempDir();
+        var folder = MakeBook(t.At("lib", "작품"), "001.jpg", "desktop.ini", ".cover.ico");
+        var longFolder = MakeBook(t.At("lib", "긴 쪽"), "0000000001.jpg", "desktop.ini");
+        string[] hidden = [Path.Combine(folder, "desktop.ini"), Path.Combine(folder, ".cover.ico"), Path.Combine(longFolder, "desktop.ini"), Path.Combine(longFolder, "0000000001.jpg")];
+        try
+        {
+            foreach (var f in hidden) File.SetAttributes(f, FileAttributes.Hidden);
+            var books = Scan(t.At("lib"));
+            var hold = t.At("h");
+            var target = Path.Combine(hold, new string('t', HoldFolder.MaxExplorerPath - 10 - hold.Length - 1));   // 쪽(001.jpg)은 한도보다 2자 짧고 desktop.ini는 2자 긴 자리
+            Assert.True(Path.Combine(target, "001.jpg").Length < HoldFolder.MaxExplorerPath);
+            Assert.True(Path.Combine(target, "desktop.ini").Length >= HoldFolder.MaxExplorerPath);
+            Assert.True(Path.Combine(target, ".cover.ico").Length >= HoldFolder.MaxExplorerPath);
+
+            Assert.False(HoldFolder.Check(books.BookAt(folder), null, target, null));   // 던지지 않고 폴더째 옮김
+
+            var error = Assert.ThrowsAny<IOException>(() => HoldFolder.Check(books.BookAt(longFolder), null, target, null));   // 같은 자리라도 쪽 이름이 넘으면 막음
+            Assert.Contains("260", error.Message);
+        }
+        finally
+        {
+            foreach (var f in hidden) File.SetAttributes(f, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
     public void PageHeldForAMoment_IsTriedAgain_AndMoves()
     {
         // 동기화·백신이 잠깐 쥔 쪽(공유 위반)은 잠시 뒤 다시 해 봄 — 한 번 막혔다고 되돌리지 않음

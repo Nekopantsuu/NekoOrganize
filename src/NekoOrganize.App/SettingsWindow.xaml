@@ -127,6 +127,17 @@
                     </StackPanel>
                 </Border>
 
+                <Border Style="{StaticResource SideCard}">
+                    <StackPanel>
+                        <Border Style="{StaticResource SideCardHead}"><TextBlock Style="{StaticResource SideTitle}" Text="🖼 표지 아이콘 (시험 중)"/></Border>
+                        <StackPanel Style="{StaticResource SideBody}">
+                            <ui:ToggleSwitch x:Name="SwCoverIcons" Content="표지 아이콘을 쓴다냥" Foreground="{DynamicResource NekoText}"/>
+                            <TextBlock Style="{StaticResource HintText}" Margin="0,6,0,4"
+                                       Text="정리가 끝난 작품의 폴더에 첫 쪽으로 만든 아이콘을 입혀, 탐색기에서 표지가 보이게 한다냥. 작품 폴더마다 숨김 파일 둘(.cover.ico · desktop.ini)이 생기고, 언제든 다시 걷을 수 있다냥. 아이콘을 단 폴더를 숨기면 이 앱과 탐색기에서 사라지니, 숨기기 전에 표지를 걷어 줘냥. 작가 폴더 방식을 켠 동안만 메인 창에 단추가 나온다냥."/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
                 <UniformGrid Columns="2" Rows="1">
                     <Border Style="{StaticResource SideCard}" Margin="0,0,5,10">
                         <StackPanel>

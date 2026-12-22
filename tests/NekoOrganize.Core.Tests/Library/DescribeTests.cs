@@ -173,6 +173,54 @@ public class DescribeTests
         Assert.Contains("'도지로 폴더'", text);
     }
 
+    private static readonly CoverDisk NoDisk = new(false, true, null, false, true, false, null, FileAttributes.Directory, []);
+
+    private static CoverItem Cover(CoverState state, CoverReason reason = CoverReason.None, bool removedBefore = false) =>
+        new(@"D:\A", @"D:\A\완료\T", [], state, reason, 0, NoDisk, removedBefore);
+
+    [Fact]
+    public void CoverTexts_EveryStateAndReason_HasItsOwnText()
+    {
+        var blockers = new[] { CoverReason.DoneRoot, CoverReason.NotLeaf, CoverReason.Hidden, CoverReason.OtherContent, CoverReason.NoReadablePage, CoverReason.LongPath, CoverReason.NoPages };
+        var items = new List<CoverItem>
+        {
+            Cover(CoverState.Tied, CoverReason.Tied), Cover(CoverState.Unreadable), Cover(CoverState.ForeignIni), Cover(CoverState.ForeignIco),
+            Cover(CoverState.Current), Cover(CoverState.Current, CoverReason.IcoOffline),
+            Cover(CoverState.Stale, CoverReason.PageChanged), Cover(CoverState.Stale, CoverReason.IconMissing),
+            Cover(CoverState.Stale, CoverReason.IconOld), Cover(CoverState.Stale, CoverReason.SystemMissing),
+            Cover(CoverState.New), Cover(CoverState.New, removedBefore: true),
+            Cover(CoverState.Leftover, CoverReason.OutsideDone),
+        };
+        items.AddRange(blockers.Select(r => Cover(CoverState.Blocked, r)));
+        items.AddRange(blockers.Select(r => Cover(CoverState.Leftover, r)));
+
+        var reasons = items.Select(Describe.Reason).ToList();
+        Assert.All(reasons, t => Assert.False(string.IsNullOrWhiteSpace(t)));
+        Assert.Equal(reasons.Count, reasons.Distinct().Count());   // 상태·까닭마다 제 글
+
+        var states = Enum.GetValues<CoverState>().Select(s => Describe.State(Cover(s))).ToList();
+        Assert.All(states, t => Assert.False(string.IsNullOrWhiteSpace(t)));
+        Assert.Equal("표지 없음", Describe.State(Cover(CoverState.New)));
+        Assert.NotEqual(Describe.State(Cover(CoverState.New)), Describe.State(Cover(CoverState.Current)));
+        Assert.NotEqual(Describe.State(Cover(CoverState.Stale)), Describe.State(Cover(CoverState.Leftover)));
+    }
+
+    [Fact]
+    public void CoverSummary_CountsTheLinesByWhatCanBeDone()
+    {
+        var plan = new CoverPlan([Cover(CoverState.New), Cover(CoverState.New, removedBefore: true), Cover(CoverState.Stale, CoverReason.IconOld),
+            Cover(CoverState.Current), Cover(CoverState.Leftover, CoverReason.NoPages), Cover(CoverState.Blocked, CoverReason.Hidden), Cover(CoverState.Tied, CoverReason.Tied)], "b");
+
+        var text = Describe.Summary(plan);
+
+        Assert.Contains("새로 입힐 것 2개", text);
+        Assert.Contains("낡은 것 1개", text);
+        Assert.Contains("확인 필요 1개", text);
+        Assert.Contains("손대지 않는 것 1개", text);
+        Assert.Contains("입힐 수 없는 것 1개", text);
+        Assert.Contains("표지를 찾지 못했다냥", Describe.Summary(new CoverPlan([], "b")));
+    }
+
     [Fact]
     public void Reason_EveryUndoBlock_HasItsOwnText()
     {

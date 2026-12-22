@@ -29,6 +29,7 @@ public partial class MainWindow
         PlanList.Opacity = PlanIsStale ? 0.5 : 1;   // 옛 목록은 흐리게
         RefreshLanguageUi();
         RefreshSeriesUi();
+        RefreshCoversUi();
     }
 
     /// <summary>지금 목록이 지금의 라이브러리 폴더·설정으로 찾은 것인지</summary>

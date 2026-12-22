@@ -3,7 +3,7 @@ using static NekoOrganize.Core.Tests.ImageTestHelpers;
 
 namespace NekoOrganize.Core.Tests;
 
-/// <summary>ImgIo — 쪽 그림 읽기(못 읽으면 빈 값)와 글·바이트 파일의 원자적 쓰기. 전부 임시 폴더 안에서 돈다.</summary>
+/// <summary>ImgIo — 쪽 그림 읽기(못 읽으면 빈 값)와 글·바이트·숨김 파일의 원자적 쓰기. 전부 임시 폴더 안에서 돈다.</summary>
 public class ImgIoTests
 {
     // ── 확장자 판정 ──
@@ -153,6 +153,47 @@ public class ImgIoTests
         Assert.True(missing.Empty());
         Assert.True(locked.Empty());
         locked.Dispose();
+    }
+
+    [Fact]
+    public void ReadFileBytes_LockedFile_Throws()
+    {
+        // 잠깐 잠긴 표지 쪽을 안 풀리는 쪽처럼 넘기면 다음 쪽이 표지로 굳는다 — 입출력 오류는 빈 값이 아니라 예외로 올린다
+        using var t = new TempDir();
+        var path = t.At(UnicodeName, "001.png");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        byte[] bytes = [1, 2, 3];
+        File.WriteAllBytes(path, bytes);
+
+        Assert.Equal(bytes, ImgIo.ReadFileBytes(path));   // 안 잠겼으면 그대로 읽는다
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => ImgIo.ReadFileBytes(path));
+    }
+
+    [Fact]
+    public void Decode_PngBytes_GivesTheSamePixels()
+    {
+        using var img = ColorImage();
+
+        using var back = ImgIo.Decode(Encode(img, ".png"));
+
+        Assert.Equal(img.Size(), back.Size());
+        Assert.Equal(3, back.Channels());
+        using var diff = new Mat();
+        Cv2.Absdiff(img, back, diff);
+        var sum = Cv2.Sum(diff);
+        Assert.Equal(0, sum.Val0 + sum.Val1 + sum.Val2);   // png는 무손실
+    }
+
+    [Fact]
+    public void Decode_JunkBytes_IsEmpty()
+    {
+        // 깨진 쪽은 예외가 아니라 빈 Mat — 표지 고르기가 Empty()로 갈라 다음 쪽을 해 본다
+        using var junk = ImgIo.Decode("그림이 아닌 내용"u8.ToArray());
+        using var none = ImgIo.Decode([]);
+
+        Assert.True(junk.Empty());
+        Assert.True(none.Empty());
     }
 
     [Fact]
@@ -354,5 +395,176 @@ public class ImgIoTests
 
         Assert.Equal("새 내용", File.ReadAllText(path));
         Assert.Equal(["moved.json"], FilesUnder(t.At("out")));
+    }
+
+    // ── 숨김 파일 쓰기 (작품 폴더 안의 표지 파일) ──
+
+    // 보관(Archive)은 넣지 않음 — 이름 바꾸기가 어차피 붙여서, 넣으면 속성을 안 거는 코드도 통과할 수 있음
+    [Theory]
+    [InlineData(FileAttributes.Hidden | FileAttributes.System)]
+    [InlineData(FileAttributes.Hidden)]
+    public void WriteHiddenAtomic_NewFile_GetsTheAttributes(FileAttributes attributes)
+    {
+        // 속성은 바꿔치기 전에 임시 파일에 걸어 그대로 가져간다 — 빠지면 표지 파일이 작품 폴더에 드러난다
+        using var t = new TempDir();
+        var path = t.At("desktop.ini");
+        byte[] bytes = [0xFF, 0xFE, 0x5B, 0x00];
+        try
+        {
+            ImgIo.WriteHiddenAtomic(path, bytes, attributes, replace: false);
+
+            Assert.Equal(bytes, File.ReadAllBytes(path));
+            Assert.Equal(attributes | FileAttributes.Archive, File.GetAttributes(path));   // 보관은 이름 바꾸기가 붙인다
+        }
+        finally { ClearAttributes(t.Root); }
+    }
+
+    [Fact]
+    public void WriteHiddenAtomic_ReplacingAHiddenSystemFile_KeepsItsAttributes()
+    {
+        // 숨김·시스템 파일은 제자리 다시 쓰기가 늘 거부된다 — 속성을 건 임시 파일로 바꿔치기해야 내용이 바뀌고 속성도 남는다
+        using var t = new TempDir();
+        var path = t.At("desktop.ini");
+        const FileAttributes hiddenSystem = FileAttributes.Hidden | FileAttributes.System | FileAttributes.Archive;
+        File.WriteAllBytes(path, [1, 1, 1, 1, 1, 1]);
+        File.SetAttributes(path, hiddenSystem);
+        byte[] bytes = [2, 2];
+        try
+        {
+            ImgIo.WriteHiddenAtomic(path, bytes, hiddenSystem, replace: true);
+
+            Assert.Equal(bytes, File.ReadAllBytes(path));
+            Assert.Equal(hiddenSystem, File.GetAttributes(path));
+        }
+        finally { ClearAttributes(t.Root); }
+    }
+
+    [Fact]
+    public void WriteHiddenAtomic_WithoutReplace_LeavesTheExistingFileAndThrows()
+    {
+        // 새로 쓸 자리에 그사이 남의 desktop.ini가 생겼으면 덮지 않는다
+        using var t = new TempDir();
+        var path = t.At("desktop.ini");
+        File.WriteAllText(path, "[.ShellClassInfo]\r\nIconResource=남의 아이콘.ico,0\r\n");
+        var before = File.ReadAllBytes(path);
+        var attributes = File.GetAttributes(path);
+
+        Assert.ThrowsAny<IOException>(() => ImgIo.WriteHiddenAtomic(path, [9, 9, 9], FileAttributes.Hidden | FileAttributes.System, replace: false));
+
+        Assert.Equal(before, File.ReadAllBytes(path));
+        Assert.Equal(attributes, File.GetAttributes(path));
+    }
+
+    [Fact]
+    public void WriteHiddenAtomic_MissingFolder_ThrowsAndCreatesNoFolder()
+    {
+        // 찾은 뒤 작가 정리가 작품 폴더를 옮겼으면 그 자리에 아이콘만 든 껍데기 폴더를 되살리면 안 된다
+        using var t = new TempDir();
+        var path = t.At("옮겨진 작품", "desktop.ini");
+
+        Assert.Throws<DirectoryNotFoundException>(() => ImgIo.WriteHiddenAtomic(path, [1], FileAttributes.Hidden, replace: false));
+
+        Assert.False(Directory.Exists(t.At("옮겨진 작품")));
+        Assert.Empty(Directory.GetFileSystemEntries(t.Root));
+    }
+
+    [Fact]
+    public void WriteHiddenAtomic_ReadOnlyTarget_ThrowsAndStaysTheSame()
+    {
+        // 읽기 전용은 사용자가 보호한 것일 수 있다 — 속성을 풀어 덮지 않고 실패로 알린다
+        using var t = new TempDir();
+        var path = t.At(".cover.ico");
+        byte[] old = [1, 2, 3];
+        File.WriteAllBytes(path, old);
+        const FileAttributes guarded = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.Archive;
+        File.SetAttributes(path, guarded);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => ImgIo.WriteHiddenAtomic(path, [7, 7], FileAttributes.Hidden, replace: true));
+
+            Assert.Equal(guarded, File.GetAttributes(path));
+            Assert.Equal(old, File.ReadAllBytes(path));
+        }
+        finally { ClearAttributes(t.Root); }
+    }
+
+    [Fact]
+    public void WriteHiddenAtomic_TargetHeldWithoutDeleteSharing_ThrowsInsteadOfWritingInPlace()
+    {
+        // 바꿔치기가 끝내 막혀도 제자리에 쓰지 않는다 — 쓰다 멈추면 반쯤 쓴 파일이 남는다
+        using var t = new TempDir();
+        var path = t.At(".cover.ico");
+        byte[] old = [1, 2, 3];
+        File.WriteAllBytes(path, old);
+
+        Exception? error;
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            error = Record.Exception(() => ImgIo.WriteHiddenAtomic(path, [7, 7], FileAttributes.Hidden, replace: true));
+
+        Assert.True(error is IOException or UnauthorizedAccessException, $"막힌 바꿔치기는 실패로 알린다: {error}");
+        Assert.Equal(old, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public void WriteHiddenAtomic_TargetHeldForAMoment_IsTriedAgain_AndReplaced()
+    {
+        // 동기화·백신이 옛 파일을 잠깐 쥐었다 놓는 일은 흔함 — 한 번 막혔다고 그 작품을 실패로 두지 않음
+        using var t = new TempDir();
+        var path = t.At(".cover.ico");
+        File.WriteAllBytes(path, [1, 1, 1]);
+        byte[] bytes = [7, 7];
+        try
+        {
+            var holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);   // 지우기 공유 없음 → 바꿔치기가 막힘
+            var release = new Thread(() => { Thread.Sleep(100); holder.Dispose(); });   // 스레드 풀이 밀려도 늦지 않게 따로 띄움
+            release.Start();
+            try { ImgIo.WriteHiddenAtomic(path, bytes, FileAttributes.Hidden, replace: true); }
+            finally { release.Join(); }
+
+            Assert.Equal(bytes, File.ReadAllBytes(path));
+        }
+        finally { ClearAttributes(t.Root); }
+    }
+
+    [Fact]
+    public void WriteHiddenAtomic_LeavesNoTempFile()
+    {
+        // 남은 임시 파일은 다음 걷기의 일거리가 된다 — 성공해도 실패해도 이번 호출이 만든 임시 파일은 치운다
+        using var t = new TempDir();
+        var path = t.At("desktop.ini");
+        try
+        {
+            ImgIo.WriteHiddenAtomic(path, [1, 2], FileAttributes.Hidden | FileAttributes.System, replace: false);
+            Assert.Equal(["desktop.ini"], FilesUnder(t.Root));
+
+            Assert.ThrowsAny<IOException>(() => ImgIo.WriteHiddenAtomic(path, [3], FileAttributes.Hidden | FileAttributes.System, replace: false));
+            Assert.Equal(["desktop.ini"], FilesUnder(t.Root));
+        }
+        finally { ClearAttributes(t.Root); }
+    }
+
+    [Fact]
+    public void WriteHiddenAtomic_TempFile_IsADotNameInTheSameFolder()
+    {
+        // 꺼져서 임시 파일이 남아도 점 이름이면 찌꺼기다 — desktop.ini.<8자>.part 꼴이 남으면 그 작품이 쪽만 옮겨진다
+        using var t = new TempDir();
+        var created = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var watcher = new FileSystemWatcher(t.Root);
+        watcher.Created += (_, e) => created.Enqueue(e.Name ?? "");
+        watcher.EnableRaisingEvents = true;
+        try
+        {
+            ImgIo.WriteHiddenAtomic(t.At("desktop.ini"), [1, 2], FileAttributes.Hidden, replace: false);
+
+            Assert.True(SpinWait.SpinUntil(() => !created.IsEmpty, TimeSpan.FromSeconds(15)), "임시 파일이 생기는 것을 보지 못했다");
+            Assert.All(created, name => Assert.Matches(@"^\.nekoorg-[0-9a-f]{8}\.part$", name));
+        }
+        finally { ClearAttributes(t.Root); }
+    }
+
+    /// <summary>폴더 아래 파일의 속성을 풀어 둔다 — 임시 폴더를 지울 수 있게</summary>
+    private static void ClearAttributes(string root)
+    {
+        foreach (var file in Directory.GetFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
     }
 }

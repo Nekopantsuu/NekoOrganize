@@ -200,6 +200,10 @@
                            Margin="0,6,0,0" Padding="22,6" HorizontalAlignment="Stretch"
                            Content="📚 시리즈 찾기"
                            ToolTip="같은 폴더 안에서 제목이 같고 권만 다른 작품을 찾는다냥 (시험 중). 찾기만 하고 아무것도 옮기지 않는다냥"/>
+                <ui:Button x:Name="BtnCovers" Click="BtnCovers_Click" Visibility="Collapsed"
+                           Margin="0,6,0,0" Padding="22,6" HorizontalAlignment="Stretch"
+                           Content="🖼 표지 찾기"
+                           ToolTip="정리가 끝난 작품 가운데 표지 아이콘을 입히거나 걷을 것을 찾는다냥 (시험 중). 찾기만 하고 아무것도 쓰지 않는다냥"/>
                 <ui:Button x:Name="BtnStop" Click="BtnStop_Click" IsEnabled="False"
                            Margin="0,6,0,0" Padding="22,6" HorizontalAlignment="Stretch"
                            Content="멈추기"/>
@@ -483,6 +487,89 @@
                         </Border>
                     </Grid>
                 </TabItem>
+                <!-- 완료 표지 아이콘(시험 중)의 목록 + 고른 작품의 지금 표지·입히면 될 표지 (MainWindow.Covers.cs) -->
+                <TabItem x:Name="TabCovers" Header="표지" Visibility="Collapsed">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="5*" MinWidth="460"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="3*" MinWidth="260"/>
+                        </Grid.ColumnDefinitions>
+                        <DockPanel Grid.Column="0">
+                            <TextBlock DockPanel.Dock="Top" Style="{StaticResource HintText}" Margin="8,6,8,2"
+                                       Text="체크한 작품에 [표지 입히기]나 [표지 걷기]를 한다냥. 줄을 고르면 오른쪽에 까닭과 표지가 나오고, 두 번 누르면 폴더가 열린다냥"/>
+                            <!-- 섞여 있으면 가운데 상태 (코드가 줄에 맞춤 — 눌러서는 가운데로 안 감) -->
+                            <CheckBox x:Name="ChkCoversAll" DockPanel.Dock="Top" Content="모두 고르기" Margin="8,0,8,4" Foreground="{DynamicResource NekoText}"
+                                      Checked="ChkCoversAll_Changed" Unchecked="ChkCoversAll_Changed"/>
+                            <ListView x:Name="CoversList" Background="Transparent" BorderThickness="0"
+                                      SelectionMode="Single" ItemContainerStyle="{StaticResource PlanRowStyle}"
+                                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                      SelectionChanged="CoversList_SelectionChanged" MouseDoubleClick="CoversList_MouseDoubleClick">
+                                <ListView.GroupStyle>
+                                    <GroupStyle>
+                                        <GroupStyle.HeaderTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14" Margin="6,10,0,4"/>
+                                            </DataTemplate>
+                                        </GroupStyle.HeaderTemplate>
+                                    </GroupStyle>
+                                </ListView.GroupStyle>
+                                <ListView.View>
+                                    <GridView>
+                                        <GridViewColumn Header="상태" Width="150">
+                                            <GridViewColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <CheckBox IsChecked="{Binding Checked, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" MinWidth="0" Padding="0" Margin="0,0,4,0"
+                                                                  Visibility="{Binding CanCheck, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding ActionText}" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <GridViewColumn x:Name="ColCoverTitle" Header="작품" Width="260">
+                                            <GridViewColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Title}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis"/>
+                                                </DataTemplate>
+                                            </GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <GridViewColumn Header="쪽" Width="64" DisplayMemberBinding="{Binding Pages}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                        </DockPanel>
+                        <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent"/>
+                        <Border Grid.Column="2" Background="{DynamicResource NekoCanvas}" CornerRadius="0"
+                                BorderBrush="{DynamicResource NekoStroke}" BorderThickness="2">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Top" Background="{DynamicResource NekoStroke}" Padding="8,4">
+                                    <TextBlock Foreground="{DynamicResource NekoBg}" FontWeight="Bold" FontSize="12" TextWrapping="Wrap"
+                                               Text="{Binding SelectedItem.Place, ElementName=CoversList, FallbackValue=''}"/>
+                                </Border>
+                                <!-- 고른 작품이 왜 그 상태인지 (입히거나 걷다 실패했으면 그 까닭) -->
+                                <TextBlock DockPanel.Dock="Top" Margin="8,8,8,0" TextWrapping="Wrap" Foreground="{DynamicResource NekoText}"
+                                           Text="{Binding SelectedItem.Status, ElementName=CoversList}"/>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="8">
+                                    <UniformGrid Columns="2" VerticalAlignment="Top">
+                                        <StackPanel Margin="0,0,4,0">
+                                            <TextBlock Text="지금" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource NekoText}" Margin="0,0,0,4"/>
+                                            <Border Background="{DynamicResource NekoBg}" BorderBrush="{DynamicResource NekoStroke}" BorderThickness="1.5" MinHeight="100">
+                                                <Image x:Name="ImgCoverNow" Stretch="Uniform" MaxHeight="256" Margin="1"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <StackPanel Margin="4,0,0,0">
+                                            <TextBlock Text="입히면" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource NekoText}" Margin="0,0,0,4"/>
+                                            <Border Background="{DynamicResource NekoBg}" BorderBrush="{DynamicResource NekoStroke}" BorderThickness="1.5" MinHeight="100">
+                                                <Image x:Name="ImgCoverAfter" Stretch="Uniform" MaxHeight="256" Margin="1"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </UniformGrid>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
                 <TabItem x:Name="TabSkipped" Header="건너뛴 작품">
                     <ListView x:Name="SkipList" Background="Transparent" BorderThickness="0" MouseDoubleClick="SkipList_MouseDoubleClick">
                         <ListView.View>
@@ -539,6 +626,12 @@
                     <ui:Button x:Name="BtnApplySeries" Content="📚 시리즈 합치기" Click="BtnApplySeries_Click" Padding="14,6" Margin="8,0,0,0"
                                Appearance="Caution" IsEnabled="False" Visibility="Collapsed"
                                ToolTip="체크한 시리즈는 한 폴더로 합치고, 체크한 합친 시리즈는 기록대로 되돌린다냥. 그림은 지우지 않는다냥"/>
+                    <ui:Button x:Name="BtnApplyCovers" Content="🖼 표지 입히기" Click="BtnApplyCovers_Click" Padding="14,6" Margin="8,0,0,0"
+                               Appearance="Caution" IsEnabled="False" Visibility="Collapsed"
+                               ToolTip="체크한 작품 가운데 표지가 없거나 낡은 것에 표지 아이콘을 입힌다냥. 쪽 그림은 건드리지 않는다냥"/>
+                    <ui:Button x:Name="BtnRemoveCovers" Content="🖼 표지 걷기" Click="BtnRemoveCovers_Click" Padding="14,6" Margin="8,0,0,0"
+                               Appearance="Caution" IsEnabled="False" Visibility="Collapsed"
+                               ToolTip="체크한 작품 가운데 이 앱의 표지가 달린 것에서 표지를 걷는다냥. 걷은 파일은 지우지 않고 작가 폴더 안에 옮겨 둔다냥"/>
                     <ui:Button x:Name="BtnUpdate" Content="🎀 새 버전!" Click="BtnUpdate_Click"
                                Appearance="Caution" Padding="14,6" Margin="8,0,0,0" Visibility="Collapsed"/>
                 </WrapPanel>
