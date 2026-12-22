@@ -83,6 +83,23 @@ public static class Program
         app.Run();
     }
 
+    /// <summary>창 없는 진입점의 로그를 열고 본문을 돌림 — 줄마다 [mm:ss] 머리, 끝나면 RUN OK, 예외면 RUN FAIL과 그 내용</summary>
+    /// <param name="firstPath">로그를 옆에 둘 첫 폴더 (null이면 현재 폴더의 nekoorganize)</param>
+    /// <param name="body">로그에 한 줄 쓰는 함수를 받아 일을 함 (여러 스레드에서 불러도 됨)</param>
+    private static void RunLogged(string? firstPath, Action<Action<string>> body)
+    {
+        var logPath = (firstPath ?? Path.GetFullPath("nekoorganize")) + ".runlog.txt";
+        using var log = new StreamWriter(logPath, false, System.Text.Encoding.UTF8) { AutoFlush = true };
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        void Line(string text) { lock (log) log.WriteLine($"[{sw.Elapsed:mm\\:ss}] {text}"); }
+        try
+        {
+            body(Line);
+            Line("RUN OK");
+        }
+        catch (Exception ex) { Line($"RUN FAIL: {ex}"); }
+    }
+
     /// <summary>창 없이 찾기(와 정리)를 돌리고 로그를 남김</summary>
     /// <param name="folderArgs">"분류코드=폴더" 인자들</param>
     /// <param name="apply">true면 찾은 계획대로 보관 폴더로 옮김</param>
@@ -97,11 +114,7 @@ public static class Program
                 folders.Add(new LibraryFolder(c, Path.GetFullPath(path)));
             else bad.Add(arg);
         }
-        var logPath = (folders.Count > 0 ? folders[0].Path : Path.GetFullPath("nekoorganize")) + ".runlog.txt";
-        using var log = new StreamWriter(logPath, false, System.Text.Encoding.UTF8) { AutoFlush = true };
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        void Line(string text) { lock (log) log.WriteLine($"[{sw.Elapsed:mm\\:ss}] {text}"); }
-        try
+        RunLogged(folders.Count > 0 ? folders[0].Path : null, Line =>
         {
             if (bad.Count > 0 || folders.Count == 0)
                 throw new ArgumentException("인자는 <분류코드>=<폴더> 꼴로 준다 (UncensoredTranslated|Uncensored|Translated|Raw): " + string.Join(" ", bad));
@@ -136,9 +149,7 @@ public static class Program
                 var result = runner.ApplyAsync(plan, todo, progress, CancellationToken.None).GetAwaiter().GetResult();
                 Line($"APPLY moved {result.Moved} failed {result.Failed} review-skipped {plan.Removals.Count() - todo.Count} | {string.Join(" ; ", result.RunDirs)}");
             }
-            Line("RUN OK");
-        }
-        catch (Exception ex) { Line($"RUN FAIL: {ex}"); }
+        });
     }
 
 
@@ -148,11 +159,7 @@ public static class Program
     private static void RunArtistHeadless(List<string> rootArgs, bool apply)
     {
         var roots = rootArgs.Select(r => LibraryFolder.Normalize(Path.GetFullPath(r))).Where(r => r.Length > 0).ToList();
-        var logPath = (roots.Count > 0 ? roots[0] : Path.GetFullPath("nekoorganize")) + ".runlog.txt";
-        using var log = new StreamWriter(logPath, false, System.Text.Encoding.UTF8) { AutoFlush = true };
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        void Line(string text) { lock (log) log.WriteLine($"[{sw.Elapsed:mm\\:ss}] {text}"); }
-        try
+        RunLogged(roots.Count > 0 ? roots[0] : null, Line =>
         {
             if (roots.Count == 0) throw new ArgumentException("인자는 모음 폴더 경로들이다");
             var settings = AppSettings.Load();
@@ -185,9 +192,7 @@ public static class Program
                 var result = runner.ApplyArtistAsync(plan, todo, progress, CancellationToken.None).GetAwaiter().GetResult();
                 Line($"APPLY moved {result.Moved} failed {result.Failed} review-skipped {plan.Moves.Count() - todo.Count} | {string.Join(" ; ", result.RunDirs)}");
             }
-            Line("RUN OK");
-        }
-        catch (Exception ex) { Line($"RUN FAIL: {ex}"); }
+        });
     }
 
     /// <summary>창 없이 시리즈 합치기의 찾기를 돌리고 로그를 남김</summary>
@@ -196,11 +201,7 @@ public static class Program
     private static void RunSeriesHeadless(List<string> rootArgs, bool apply)
     {
         var roots = rootArgs.Select(r => LibraryFolder.Normalize(Path.GetFullPath(r))).Where(r => r.Length > 0).ToList();
-        var logPath = (roots.Count > 0 ? roots[0] : Path.GetFullPath("nekoorganize")) + ".runlog.txt";
-        using var log = new StreamWriter(logPath, false, System.Text.Encoding.UTF8) { AutoFlush = true };
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        void Line(string text) { lock (log) log.WriteLine($"[{sw.Elapsed:mm\\:ss}] {text}"); }
-        try
+        RunLogged(roots.Count > 0 ? roots[0] : null, Line =>
         {
             if (roots.Count == 0) throw new ArgumentException("인자는 모음 폴더 경로들이다");
             // 지금 설정에 모음 폴더만 인자로 바꿔 돎 (저장 안 함)
@@ -221,9 +222,7 @@ public static class Program
                 var result = runner.ApplySeriesAsync(plan, [.. plan.Groups.Where(g => !g.NeedsReview)], progress, CancellationToken.None).GetAwaiter().GetResult();
                 Line($"APPLY merged {result.Moved} failed {result.Failed} | {string.Join(" ; ", result.RunDirs)}");
             }
-            Line("RUN OK");
-        }
-        catch (Exception ex) { Line($"RUN FAIL: {ex}"); }
+        });
     }
 
     /// <summary>창 없이 언어로 나누기의 찾기를 돌리고 로그를 남김</summary>
@@ -233,11 +232,7 @@ public static class Program
     private static void RunLanguageHeadless(List<string> rootArgs, bool getModels, bool apply)
     {
         var roots = rootArgs.Select(r => LibraryFolder.Normalize(Path.GetFullPath(r))).Where(r => r.Length > 0).ToList();
-        var logPath = (roots.Count > 0 ? roots[0] : Path.GetFullPath("nekoorganize")) + ".runlog.txt";
-        using var log = new StreamWriter(logPath, false, System.Text.Encoding.UTF8) { AutoFlush = true };
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        void Line(string text) { lock (log) log.WriteLine($"[{sw.Elapsed:mm\\:ss}] {text}"); }
-        try
+        RunLogged(roots.Count > 0 ? roots[0] : null, Line =>
         {
             if (roots.Count == 0) throw new ArgumentException("인자는 모음 폴더 경로들이다");
             var dirs = NekoOrganize.Core.Runtime.ModelStore.Dirs();
@@ -287,14 +282,13 @@ public static class Program
                 var result = runner.ApplyLanguageAsync(plan, [.. plan.Moves], moves, CancellationToken.None).GetAwaiter().GetResult();
                 Line($"APPLY moved {result.Moved} failed {result.Failed} review-skipped {Count(LanguageAction.Review)} | {string.Join(" ; ", result.RunDirs)}");
             }
-            Line("RUN OK");
-        }
-        catch (Exception ex) { Line($"RUN FAIL: {ex}"); }
+        });
     }
 
     /// <summary>모델 받기의 진행을 그 자리에서 받음</summary>
     private sealed class ModelLine(Action<NekoOrganize.Core.Runtime.ModelProgress> report) : IProgress<NekoOrganize.Core.Runtime.ModelProgress>
     {
+        /// <summary>받은 양을 그대로 넘김</summary>
         public void Report(NekoOrganize.Core.Runtime.ModelProgress value) => report(value);
     }
 
@@ -346,6 +340,7 @@ public static class Program
     /// <summary>진행 보고를 부른 스레드에서 바로 받음 (Progress는 넘겨 받아 차례가 섞이고, 끝난 뒤에 올 수도 있음)</summary>
     private sealed class SyncProgress(Action<JobProgress> report) : IProgress<JobProgress>
     {
+        /// <summary>보고를 그대로 넘김</summary>
         public void Report(JobProgress value) => report(value);
     }
 }

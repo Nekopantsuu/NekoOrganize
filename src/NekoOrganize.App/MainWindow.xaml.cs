@@ -24,6 +24,7 @@ public partial class MainWindow
     private object? _job;
     private bool _closeAsking, _closeAfterStop;
 
+    /// <summary>창을 짓고 카드·목록·단추를 설정에 맞춰 채움 (뜨면 --demo-find 처리와 업데이트 확인)</summary>
     public MainWindow()
     {
         InitializeComponent();

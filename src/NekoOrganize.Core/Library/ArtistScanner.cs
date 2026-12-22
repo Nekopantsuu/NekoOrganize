@@ -1,5 +1,6 @@
 // 작가 폴더 훑기: 판 폴더·완료 폴더·NekoManga 결과를 훑어 작품마다 역할을 매김
 using IoPath = System.IO.Path;
+using static NekoOrganize.Core.Library.FolderPaths;
 
 namespace NekoOrganize.Core.Library;
 
@@ -65,35 +66,7 @@ public static class ArtistScanner
         }
 
         // 완료 폴더: 판은 기록에서, 기록이 없으면 무검열 번역으로 치고 모름 표시
-        if (Directory.Exists(artist.DonePath))
-        {
-            IReadOnlyDictionary<string, DoneEntry> records;
-            try
-            {
-                records = DoneShelf.Load(artist.DonePath, out bool broken);
-                // 깨진 기록은 판을 모르는 것으로 보고 알림 (다음 정리에서 .broken으로 비켜 둠)
-                if (broken) problems.Add(new ScanProblem(IoPath.Combine(artist.DonePath, DoneShelf.RecordFile), Loc.T("완료 폴더의 기록이 깨졌다냥 — 판을 모르는 것으로 본다냥")));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-            {
-                // 기록을 못 읽으면(잠김·권한) 완료 작품의 판을 모름으로 보고 알림
-                problems.Add(new ScanProblem(IoPath.Combine(artist.DonePath, DoneShelf.RecordFile), Loc.F($"완료 폴더의 기록을 읽지 못했다냥 — 판을 모르는 것으로 본다냥 ({ex.Message})")));
-                records = new Dictionary<string, DoneEntry>();
-            }
-            // 완료 안의 NekoManga 결과는 작품으로 안 잡고 알림 (아직 다루지 않음) — 그것이 든 완료 작품은 옮기지 않음
-            var doneResults = new List<string>();
-            var doneBooks = BookScanner.Scan([new LibraryFolder(BookClass.UncensoredTranslated, artist.DonePath)], NameTags.None, problems, null, ct, doneResults).ToList();
-            foreach (var path in doneResults)
-                problems.Add(new ScanProblem(path, Loc.T("완료 안의 NekoManga 결과 폴더는 아직 다루지 않는다냥 — 그 폴더와 그것이 든 작품은 그대로 둔다냥")));
-            foreach (var book in doneBooks)
-            {
-                var top = TopFolderName(book);
-                bool busy = doneResults.Any(r => IsUnder(r, book.Path));
-                items.Add(top != null && records.TryGetValue(top, out var entry)
-                    ? new ShelfItem(book with { Class = entry.Class }, ShelfKind.Done, ArtistNames.DoneFolder, artist.Path, Neko: entry.Neko, Busy: busy)
-                    : new ShelfItem(book, ShelfKind.Done, ArtistNames.DoneFolder, artist.Path, ClassKnown: false, Busy: busy));
-            }
-        }
+        if (Directory.Exists(artist.DonePath)) items.AddRange(ScanDone(artist, problems, ct));
 
         var unread = new List<string>();   // 비었거나 못 읽은 결과 폴더
         foreach (var path in resultFolders)
@@ -112,6 +85,40 @@ public static class ArtistScanner
         }
         items.Sort((a, b) => string.Compare(a.Book.Path, b.Book.Path, StringComparison.OrdinalIgnoreCase));
         return items;
+    }
+
+    /// <summary>완료 폴더의 작품을 훑어 판을 매김 (판은 완료 기록에서, 기록에 없으면 무검열 번역으로 치고 모름 표시)</summary>
+    /// <param name="artist">작가 폴더</param>
+    /// <param name="problems">깨지거나 못 읽은 기록·완료 안의 NekoManga 결과를 여기에 더함</param>
+    /// <returns>완료 작품들 (안에 결과가 든 것은 Busy)</returns>
+    private static IEnumerable<ShelfItem> ScanDone(ArtistFolder artist, ICollection<ScanProblem> problems, CancellationToken ct)
+    {
+        IReadOnlyDictionary<string, DoneEntry> records;
+        try
+        {
+            records = DoneShelf.Load(artist.DonePath, out bool broken);
+            // 깨진 기록은 판을 모르는 것으로 보고 알림 (다음 정리에서 .broken으로 비켜 둠)
+            if (broken) problems.Add(new ScanProblem(IoPath.Combine(artist.DonePath, DoneShelf.RecordFile), Loc.T("완료 폴더의 기록이 깨졌다냥 — 판을 모르는 것으로 본다냥")));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // 기록을 못 읽으면(잠김·권한) 완료 작품의 판을 모름으로 보고 알림
+            problems.Add(new ScanProblem(IoPath.Combine(artist.DonePath, DoneShelf.RecordFile), Loc.F($"완료 폴더의 기록을 읽지 못했다냥 — 판을 모르는 것으로 본다냥 ({ex.Message})")));
+            records = new Dictionary<string, DoneEntry>();
+        }
+        // 완료 안의 NekoManga 결과는 작품으로 안 잡고 알림 (아직 다루지 않음) — 그것이 든 완료 작품은 옮기지 않음
+        var doneResults = new List<string>();
+        var doneBooks = BookScanner.Scan([new LibraryFolder(BookClass.UncensoredTranslated, artist.DonePath)], NameTags.None, problems, null, ct, doneResults).ToList();
+        foreach (var path in doneResults)
+            problems.Add(new ScanProblem(path, Loc.T("완료 안의 NekoManga 결과 폴더는 아직 다루지 않는다냥 — 그 폴더와 그것이 든 작품은 그대로 둔다냥")));
+        foreach (var book in doneBooks)
+        {
+            var top = TopFolderName(book);
+            bool busy = doneResults.Any(r => IsUnder(r, book.Path));
+            yield return top != null && records.TryGetValue(top, out var entry)
+                ? new ShelfItem(book with { Class = entry.Class }, ShelfKind.Done, ArtistNames.DoneFolder, artist.Path, Neko: entry.Neko, Busy: busy)
+                : new ShelfItem(book, ShelfKind.Done, ArtistNames.DoneFolder, artist.Path, ClassKnown: false, Busy: busy);
+        }
     }
 
     /// <summary>학습 기록(학습\&lt;작품&gt;\pairs.json)에 적힌 판의 경로들 (못 읽는 기록은 건너뜀)</summary>
@@ -174,11 +181,4 @@ public static class ArtistScanner
 
     /// <summary>폴더의 이름 (드라이브 뿌리면 경로 그대로)</summary>
     private static string NameOf(string folder) => IoPath.GetFileName(folder) is { Length: > 0 } name ? name : folder;
-
-    /// <summary>path가 folder 안(아래)에 있는지</summary>
-    private static bool IsUnder(string path, string folder)
-    {
-        var parent = IoPath.TrimEndingDirectorySeparator(IoPath.GetFullPath(folder)) + IoPath.DirectorySeparatorChar;
-        return IoPath.GetFullPath(path).StartsWith(parent, StringComparison.OrdinalIgnoreCase);
-    }
 }

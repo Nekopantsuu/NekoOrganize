@@ -10,6 +10,7 @@ namespace NekoOrganize.App;
 /// <summary>설정 창: 이름 낱말·판정 비율·작가 폴더 방식([저장]으로 적음), 화면 언어·테마(고르는 즉시 적용), 정보</summary>
 public partial class SettingsWindow
 {
+    /// <summary>창을 짓고 칸을 지금 설정으로 채움</summary>
     public SettingsWindow()
     {
         InitializeComponent();

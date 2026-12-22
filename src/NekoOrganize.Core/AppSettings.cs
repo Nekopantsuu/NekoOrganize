@@ -76,6 +76,7 @@ public class AppSettings
     /// <summary>지금 앱의 설정 판. 기본값을 바꾸고 옛 파일의 값을 옮겨야 할 때 1 올리고 MigrateLegacy에 그 판의 규칙을 더함</summary>
     public const int CurrentSettingsVersion = 1;
 
+    /// <summary>앱 자료 폴더 (%AppData%\NekoOrganize — 설정·캐시·모델·오류 기록)</summary>
     [JsonIgnore]
     public static string DataDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NekoOrganize");

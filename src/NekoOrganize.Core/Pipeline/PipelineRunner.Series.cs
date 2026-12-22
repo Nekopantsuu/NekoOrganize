@@ -1,3 +1,4 @@
+// 시리즈 합치기(시험 중): 같은 폴더 안의 같은 제목의 권들을 찾고(찾기 — 아무것도 안 옮김), 고른 시리즈의 쪽을 한 폴더로 이어 옮김(정리)
 using System.Text.Json;
 using NekoOrganize.Core.Library;
 
@@ -14,7 +15,6 @@ public sealed record SeriesRecord(string Target, string MergedAt, IReadOnlyList<
 /// <param name="From">원래 자리 (전체 경로)</param>
 public sealed record SeriesFile(string Name, string From);
 
-// 시리즈 합치기(시험 중): 같은 폴더 안의 같은 제목의 권들을 찾고(찾기 — 아무것도 안 옮김), 고른 시리즈의 쪽을 한 폴더로 이어 옮김(정리)
 public partial class PipelineRunner
 {
     /// <summary>시리즈 합치기의 기록 파일 이름 (작가 폴더의 .nekoorg 안)</summary>
@@ -72,22 +72,16 @@ public partial class PipelineRunner
     /// 쪽을 다 옮겨 빈 권 폴더만 지움. 계획을 만든 뒤 설정이 바뀌었으면 PipelineRefusedException</remarks>
     public Task<ApplyResult> ApplySeriesAsync(SeriesPlan plan, IReadOnlyList<SeriesGroup> chosen, IProgress<JobProgress> progress, CancellationToken ct)
     {
-        if (!plan.IsCurrentFor(settings))
-            throw new PipelineRefusedException(Loc.T("찾은 뒤에 라이브러리 폴더나 설정이 바뀌었다냥 — 지금 목록으로는 정리하지 않는다냥. 다시 찾아 줘냥"));
+        RefuseIfStale(plan.IsCurrentFor(settings));
         var picked = chosen.ToHashSet<object>(ReferenceEqualityComparer.Instance);
         var todo = plan.Groups.Where(g => !g.Blocked && picked.Contains(g)).ToList();
-        var problems = new List<ScanProblem>();
-        var tags = NameTags.From(settings);
-        var artists = ArtistLibrary.Find(ArtistLibrary.ParseRoots(settings.ArtistRoots), ArtistNames.From(settings), problems)
-            .GroupBy(a => a.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var rescan = ArtistRescanner(everyClass: true);
         int finished = 0, merged = 0, failed = 0;
         var dirs = new List<string>();
         foreach (var byArtist in todo.GroupBy(g => g.Artist, StringComparer.OrdinalIgnoreCase))
         {
             ct.ThrowIfCancellationRequested();
-            var current = artists.TryGetValue(byArtist.Key, out var artist)
-                ? LanguageScanner.Scan(artist, tags, problems, null, ct, everyClass: true).ToDictionary(b => b.Book.Path, StringComparer.OrdinalIgnoreCase)
-                : null;
+            var current = rescan(byArtist.Key, ct);
             var done = new List<(SeriesGroup Group, SeriesRecord Record)>();
             try
             {

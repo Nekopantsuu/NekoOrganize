@@ -32,6 +32,7 @@ public sealed class OnnxEnv(IReadOnlyList<string> modelDirs) : IDisposable
         }
     }
 
+    /// <summary>만든 세션을 모두 놓음</summary>
     public void Dispose()
     {
         lock (_lock)

@@ -61,39 +61,8 @@ public partial class MainWindow
             TxtStatus.Text = Loc.T("먼저 모음 폴더 카드에 작가 폴더들이 든 폴더를 넣어 줘냥 (・ω・`)");
             return;
         }
-        var job = BeginJob();
-        var token = _cts!.Token;
-        TxtStatus.Text = Loc.T("찾는 중이다냥… (ฅ'ω'ฅ)");
-        using var runner = new PipelineRunner(s);
-        var progress = new Progress<JobProgress>(p =>
-        {
-            if (!ReferenceEquals(_job, job)) return;   // 끝난 작업의 늦은 보고는 버림
-            Bar.Value = p.Percent;
-            TxtStatus.Text = p.Stage;
-        });
-        try
-        {
-            var plan = await Task.Run(() => runner.RunSeriesAsync(progress, token));
-            _job = null;
-            ShowSeriesPlan(plan);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            _job = null;
-            TxtStatus.Text = Loc.T("멈췄다냥 — 뽑아 둔 그림 지문은 남아 있어 다음엔 더 빨리 끝난다냥");
-        }
-        catch (PipelineRefusedException ex)
-        {
-            _job = null;
-            TxtStatus.Text = ex.Message;
-        }
-        catch (Exception ex)
-        {
-            _job = null;
-            App.LogCrash("시리즈 찾기", ex);   // loc:none
-            TxtStatus.Text = Loc.F($"오류: {ex.Message}");
-        }
-        finally { EndJob(); }
+        await RunFindAsync(s, (runner, progress, token) => runner.RunSeriesAsync(progress, token), (plan, _) => ShowSeriesPlan(plan),
+            Loc.T("멈췄다냥 — 뽑아 둔 그림 지문은 남아 있어 다음엔 더 빨리 끝난다냥"), "시리즈 찾기");   // loc:none
     }
 
     /// <summary>시리즈 찾기의 결과를 시리즈 탭에 채우고 요약을 보임</summary>
@@ -130,52 +99,12 @@ public partial class MainWindow
         if (answer != MessageBoxResult.Yes) { TxtStatus.Text = Loc.T("그대로 두었다냥"); return; }
 
         var plan = _seriesPlan;
-        var byPath = todo.ToDictionary(r => r.Path, StringComparer.OrdinalIgnoreCase);
-        var job = BeginJob();
-        var token = _cts!.Token;
-        int merged = 0;
-        var counted = new HashSet<SeriesRow>();
-        using var runner = new PipelineRunner(App.Settings.ShallowClone());
-        var progress = new Progress<JobProgress>(p =>
-        {
-            // 줄의 결과는 늦게 와도 적음. 기록을 못 쓴 줄은 경고가 한 번 더 옴 → 합친 수는 줄마다 한 번만
-            if (p.Item != null && byPath.TryGetValue(p.Item, out var row))
-            {
-                row.SetResult(p.Error, p.Warning);
-                if (p.Error == null && counted.Add(row)) merged++;
-            }
-            if (!ReferenceEquals(_job, job)) return;
-            Bar.Value = p.Percent;
-            TxtStatus.Text = Loc.F($"합치는 중이다냥… {merged}/{todo.Count}개");
-        });
-        try
-        {
-            var result = await Task.Run(() => runner.ApplySeriesAsync(plan, [.. todo.Select(r => r.Group)], progress, token));
-            await FlushProgressAsync();
-            _job = null;
-            TxtStatus.Text = result.Failed == 0
+        await RunApplyAsync(todo, r => r.Path, (runner, progress, token) => runner.ApplySeriesAsync(plan, [.. todo.Select(r => r.Group)], progress, token),
+            (done, total) => Loc.F($"합치는 중이다냥… {done}/{total}개"),
+            result => Task.FromResult(result.Failed == 0
                 ? Loc.F($"시리즈 {result.Moved}개를 합쳤다냥 ♪")
-                : Loc.F($"시리즈 {result.Moved}개를 합치고 {result.Failed}개는 합치지 못했다냥 — 목록의 까닭을 봐 줘냥");
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            await FlushProgressAsync();
-            _job = null;
-            TxtStatus.Text = Loc.F($"멈췄다냥 — 시리즈 {merged}개는 이미 합쳤다냥");
-        }
-        catch (PipelineRefusedException ex)
-        {
-            _job = null;
-            TxtStatus.Text = ex.Message;
-        }
-        catch (Exception ex)
-        {
-            await FlushProgressAsync();
-            _job = null;
-            App.LogCrash("시리즈 합치기", ex);   // loc:none
-            TxtStatus.Text = Loc.F($"오류: {ex.Message}");
-        }
-        finally { EndJob(); }
+                : Loc.F($"시리즈 {result.Moved}개를 합치고 {result.Failed}개는 합치지 못했다냥 — 목록의 까닭을 봐 줘냥")),
+            done => Loc.F($"멈췄다냥 — 시리즈 {done}개는 이미 합쳤다냥"), "시리즈 합치기");   // loc:none
     }
 
     /// <summary>시리즈 목록에서 줄을 고르면 그 권들의 미리보기를 바꿈</summary>

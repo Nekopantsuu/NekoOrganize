@@ -12,6 +12,18 @@ It decides by **opening the manga and comparing the pictures**, not by name.
 - **Never removes a complete copy because of an incomplete one** — a book is removed only if its pages are inside the book that stays (90% or more by default). If the uncensored copy has 20 pages and the original has 26, both stay.
 - **Moves instead of deleting** — removed books go to the `_nekoorg` holding folder inside the library folder. Check them, then empty it yourself.
 
+## Features at a glance
+
+| Feature | What it does | Where to turn it on |
+|---|---|---|
+| **Find and clean up duplicates** | Groups books with the same pictures, keeps the best copy and moves the rest to a holding folder | On from the start |
+| **Artist folder mode** (experimental) | In each artist folder, gathers the best copy into `완료` (Done) and moves replaced copies to `중복` · `학습` | ⚙ Settings → 📚 Artist folder mode |
+| **Sort by language** (experimental) | Reads the speech bubbles and moves Korean books to `번역`, other languages to `미번역\<language>` | ⚙ Settings → 🌐 Sort by language |
+| **Merge series** (experimental) | Merges a series split into volumes into one folder | ⚙ Settings → 📚 Merge series |
+| **Empty holding folders** | Deletes the checked holding folders in one go (permanent) | 🗑 button, or ⚙ Settings → 🗑 Removed books |
+
+Every feature goes **find → check the list → clean up**. Finding moves nothing, and only the rows you check are moved.
+
 ## Install
 
 Download `NekoOrganize-win-Setup.exe` from the [latest release](https://github.com/Nekopantsuu/NekoOrganize/releases/latest) and run it.
@@ -49,15 +61,6 @@ If you keep each artist in a folder split into `미번역` (untranslated) · `�
 - Uncensored and censored copies of the same work are collected in a `학습` (Training) folder, with the page pairs written to `pairs.json` (you can turn this off in Settings).
 - Change the version folder names (such as `번역완` or `무삭제`) in Settings.
 
-### Merge series (experimental)
-
-To merge a series that was downloaded as separate volumes into one folder, turn on **⚙ Settings → 📚 Merge series**. It works only while artist folder mode is on, and it is off by default.
-
-- **[📚 Find series]** groups books in the same folder that share a title and differ only in the volume mark (`2` · `3`, parts, extras). Translated and untranslated books are grouped separately.
-- They are found by name, so they can be wrong. Select a row to see the first pages of each volume and check only the right ones.
-- **[📚 Merge series]** moves the pages of the volumes into one folder named after the series. Pages are renamed to volume-page numbers such as `1-001`, `2-001`, and the emptied volume folders are removed. No picture is deleted.
-- If two volumes have the same number, or some volumes have the same pictures, the series is left unchecked as "check needed".
-
 ### Sort by language (experimental)
 
 To tell translated works apart without opening the pictures, turn on **⚙ Settings → 🌐 Sort by language**. It works only while artist folder mode is on, and it is off by default.
@@ -68,6 +71,15 @@ To tell translated works apart without opening the pictures, turn on **⚙ Setti
 - Works with too little or mixed text are marked "check needed" and are not moved.
 - The `무검열` folder and works tied to a NekoManga result are left alone.
 - The first use downloads the text-reading models (about 450MB). Each work takes a few seconds.
+
+### Merge series (experimental)
+
+To merge a series that was downloaded as separate volumes into one folder, turn on **⚙ Settings → 📚 Merge series**. It works only while artist folder mode is on, and it is off by default.
+
+- **[📚 Find series]** groups books in the same folder that share a title and differ only in the volume mark (`2` · `3`, parts, extras). Translated and untranslated books are grouped separately.
+- They are found by name, so they can be wrong. Select a row to see the first pages of each volume and check only the right ones.
+- **[📚 Merge series]** moves the pages of the volumes into one folder named after the series. Pages are renamed to volume-page numbers such as `1-001`, `2-001`, and the emptied volume folders are removed. No picture is deleted.
+- If two volumes have the same number, or some volumes have the same pictures, the series is left unchecked as "check needed".
 
 ## Good to know
 

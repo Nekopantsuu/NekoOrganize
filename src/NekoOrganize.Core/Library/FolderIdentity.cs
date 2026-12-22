@@ -84,6 +84,7 @@ public static class FolderIdentity
     private const uint VolumeNameGuid = 0x1;           // GetFinalPathNameByHandle: 볼륨 GUID 꼴
     private const uint VolumeNameDos = 0x0;            // 드라이브 문자·UNC 꼴
 
+    /// <summary>GetFileInformationByHandle이 채우는 꼴 (Win32 BY_HANDLE_FILE_INFORMATION — 칸의 차례를 바꾸면 안 됨)</summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct ByHandleFileInformation
     {

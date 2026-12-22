@@ -33,6 +33,7 @@ public static class AppTheme
 
     private static readonly Dictionary<string, SolidColorBrush> Brushes = new();
 
+    /// <summary>지금 다크 테마인지</summary>
     public static bool IsDark { get; private set; }
 
     /// <summary>지금 테마의 브러시 (Apply 이후 유효, 얼어 있음)</summary>

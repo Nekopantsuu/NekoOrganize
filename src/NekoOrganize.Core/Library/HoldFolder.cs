@@ -1,4 +1,5 @@
 using System.Text.Json;
+using static NekoOrganize.Core.Library.FolderPaths;
 
 namespace NekoOrganize.Core.Library;
 
@@ -237,12 +238,5 @@ public static partial class HoldFolder
             return records != null && records.All(r => r is { From: not null, To: not null }) ? records : null;
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException) { return null; }
-    }
-
-    /// <summary>path가 folder 안(아래)에 있는지</summary>
-    private static bool IsUnder(string path, string folder)
-    {
-        var parent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
-        return Path.GetFullPath(path).StartsWith(parent, StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -63,39 +63,8 @@ public partial class MainWindow
             return;
         }
         if (!await EnsureReadingModelsAsync()) return;
-        var job = BeginJob();
-        var token = _cts!.Token;
-        TxtStatus.Text = Loc.T("찾는 중이다냥… (ฅ'ω'ฅ)");
-        using var runner = new PipelineRunner(s);
-        var progress = new Progress<JobProgress>(p =>
-        {
-            if (!ReferenceEquals(_job, job)) return;   // 끝난 작업의 늦은 보고는 버림 (요약을 덮지 않게)
-            Bar.Value = p.Percent;
-            TxtStatus.Text = p.Stage;
-        });
-        try
-        {
-            var plan = await Task.Run(() => runner.RunLanguageAsync(progress, token));
-            _job = null;
-            ShowLanguagePlan(plan, runner.Problems);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            _job = null;
-            TxtStatus.Text = Loc.T("멈췄다냥 — 읽어 둔 작품은 남아 있어 다음엔 더 빨리 끝난다냥");
-        }
-        catch (PipelineRefusedException ex)
-        {
-            _job = null;
-            TxtStatus.Text = ex.Message;
-        }
-        catch (Exception ex)
-        {
-            _job = null;
-            App.LogCrash("언어 찾기", ex);   // loc:none
-            TxtStatus.Text = Loc.F($"오류: {ex.Message}");
-        }
-        finally { EndJob(); }
+        await RunFindAsync(s, (runner, progress, token) => runner.RunLanguageAsync(progress, token), (plan, runner) => ShowLanguagePlan(plan, runner.Problems),
+            Loc.T("멈췄다냥 — 읽어 둔 작품은 남아 있어 다음엔 더 빨리 끝난다냥"), "언어 찾기");   // loc:none
     }
 
     /// <summary>글 읽는 모델이 없으면 크기를 알리고 물어본 뒤 받음</summary>
@@ -185,52 +154,12 @@ public partial class MainWindow
         if (answer != MessageBoxResult.Yes) { TxtStatus.Text = Loc.T("그대로 두었다냥"); return; }
 
         var plan = _languagePlan;
-        var byPath = todo.ToDictionary(r => r.Path, StringComparer.OrdinalIgnoreCase);
-        var job = BeginJob();
-        var token = _cts!.Token;
-        int moved = 0;
-        var counted = new HashSet<LangRow>();
-        using var runner = new PipelineRunner(App.Settings.ShallowClone());
-        var progress = new Progress<JobProgress>(p =>
-        {
-            // 줄의 결과는 늦게 와도 적음. 기록을 못 쓴 줄은 경고가 한 번 더 옴 → 옮긴 수는 줄마다 한 번만
-            if (p.Item != null && byPath.TryGetValue(p.Item, out var row))
-            {
-                row.SetResult(p.Error, p.Warning, p.MovedTo);
-                if (p.Error == null && counted.Add(row)) moved++;
-            }
-            if (!ReferenceEquals(_job, job)) return;
-            Bar.Value = p.Percent;
-            TxtStatus.Text = Loc.F($"옮기는 중이다냥… {moved}/{todo.Count}편");
-        });
-        try
-        {
-            var result = await Task.Run(() => runner.ApplyLanguageAsync(plan, [.. todo.Select(r => r.Item)], progress, token));
-            await FlushProgressAsync();
-            _job = null;
-            TxtStatus.Text = result.Failed == 0
+        await RunApplyAsync(todo, r => r.Path, (runner, progress, token) => runner.ApplyLanguageAsync(plan, [.. todo.Select(r => r.Item)], progress, token),
+            (done, total) => Loc.F($"옮기는 중이다냥… {done}/{total}편"),
+            result => Task.FromResult(result.Failed == 0
                 ? Loc.F($"{result.Moved}편을 읽은 언어의 폴더로 옮겼다냥 ♪")
-                : Loc.F($"{result.Moved}편을 옮기고 {result.Failed}편은 옮기지 못했다냥 — 목록의 까닭을 봐 줘냥");
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            await FlushProgressAsync();
-            _job = null;
-            TxtStatus.Text = Loc.F($"멈췄다냥 — {moved}편은 이미 옮겼다냥");
-        }
-        catch (PipelineRefusedException ex)
-        {
-            _job = null;
-            TxtStatus.Text = ex.Message;
-        }
-        catch (Exception ex)
-        {
-            await FlushProgressAsync();
-            _job = null;
-            App.LogCrash("언어 정리", ex);   // loc:none
-            TxtStatus.Text = Loc.F($"오류: {ex.Message}");
-        }
-        finally { EndJob(); }
+                : Loc.F($"{result.Moved}편을 옮기고 {result.Failed}편은 옮기지 못했다냥 — 목록의 까닭을 봐 줘냥")),
+            done => Loc.F($"멈췄다냥 — {done}편은 이미 옮겼다냥"), "언어 정리");   // loc:none
     }
 
     /// <summary>언어 목록의 줄을 두 번 누르면 그 작품의 폴더를 엶 (옮긴 줄은 옮긴 자리)</summary>

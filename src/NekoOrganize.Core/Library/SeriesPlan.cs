@@ -58,10 +58,7 @@ public sealed record SeriesPlan(IReadOnlyList<SeriesGroup> Groups, string Basis 
     /// <summary>계획의 바탕을 한 글로 적음 — 모음 폴더는 실제로 훑은 것</summary>
     public static string BasisOf(IEnumerable<string> scanned, AppSettings s)
     {
-        var roots = ArtistLibrary.ParseRoots(ArtistLibrary.FormatRoots(scanned)).Select(r => r.ToUpperInvariant()).Order(StringComparer.Ordinal);
-        static string Words(string text) => string.Join(",", NameTags.Split(text));
-        string tags = s.UseNameTags ? $"{Words(s.TagsUncensored)}|{Words(s.TagsTranslated)}|{Words(s.TagsIgnore)}" : "-";   // loc:none
-        return $"series\n{string.Join("\n", roots)}\n#{Words(s.ArtistRawNames)}|{Words(s.ArtistTranslatedNames)}|{Words(s.ArtistUncensoredNames)}#{tags}";   // loc:none
+        return $"series\n{PlanBasis.Roots(scanned)}\n#{PlanBasis.ClassNames(s)}#{PlanBasis.Tags(s)}";   // loc:none
     }
 
     /// <summary>이 계획이 지금 설정과 같은 바탕에서 나왔는지</summary>

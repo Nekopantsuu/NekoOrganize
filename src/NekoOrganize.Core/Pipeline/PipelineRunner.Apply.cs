@@ -13,8 +13,7 @@ public partial class PipelineRunner
     /// <remarks>계획을 만든 뒤 라이브러리 폴더나 판정 설정이 바뀌었으면 PipelineRefusedException — 옛 분류로 정한 "치움"을 옮기면 더 좋은 판이 치워질 수 있음</remarks>
     public Task<ApplyResult> ApplyAsync(DedupePlan plan, IReadOnlyList<PlanItem> removals, IProgress<JobProgress> progress, CancellationToken ct)
     {
-        if (!plan.IsCurrentFor(settings))
-            throw new PipelineRefusedException(Loc.T("찾은 뒤에 라이브러리 폴더나 설정이 바뀌었다냥 — 지금 목록으로는 정리하지 않는다냥. 다시 찾아 줘냥"));
+        RefuseIfStale(plan.IsCurrentFor(settings));
         var planned = plan.Removals.ToHashSet<object>(ReferenceEqualityComparer.Instance);
         return ApplyAsync([.. removals.Where(planned.Contains)], progress, ct);
     }

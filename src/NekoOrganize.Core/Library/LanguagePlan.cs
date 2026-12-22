@@ -21,6 +21,7 @@ public enum LanguageAction
 /// <summary>미번역 아래 언어별 폴더의 이름 (디스크의 이름 — 번역하지 않음)</summary>
 public sealed record LanguageNames(string Japanese, string Chinese, string English)
 {
+    /// <summary>기본 이름 (일본어·중국어·영어 — 디스크의 이름이라 번역하지 않음)</summary>
     public static LanguageNames Default { get; } = new("일본어", "중국어", "영어");   // loc:none
 
     /// <summary>설정의 언어 폴더 이름 (앞뒤 빈칸은 뗌)</summary>
@@ -92,11 +93,8 @@ public sealed record LanguagePlan(IReadOnlyList<LanguageItem> Items, string Basi
     /// <returns>바탕이 같으면 같은 글</returns>
     public static string BasisOf(IEnumerable<string> scanned, AppSettings s)
     {
-        var roots = ArtistLibrary.ParseRoots(ArtistLibrary.FormatRoots(scanned)).Select(r => r.ToUpperInvariant()).Order(StringComparer.Ordinal);
-        static string Words(string text) => string.Join(",", NameTags.Split(text));
         var names = LanguageNames.From(s);
-        string tags = s.UseNameTags ? $"{Words(s.TagsUncensored)}|{Words(s.TagsTranslated)}|{Words(s.TagsIgnore)}" : "-";   // loc:none
-        return $"language\n{string.Join("\n", roots)}\n#{Words(s.ArtistRawNames)}|{Words(s.ArtistTranslatedNames)}|{Words(s.ArtistUncensoredNames)}#{names.Japanese}|{names.Chinese}|{names.English}#{tags}";   // loc:none
+        return $"language\n{PlanBasis.Roots(scanned)}\n#{PlanBasis.ClassNames(s)}#{names.Japanese}|{names.Chinese}|{names.English}#{PlanBasis.Tags(s)}";   // loc:none
     }
 
     /// <summary>이 계획이 지금 설정과 같은 바탕에서 나왔는지 (아니면 옛 설정으로 정한 계획 → 정리하면 안 됨)</summary>

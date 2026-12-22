@@ -76,9 +76,7 @@ public sealed record DedupePlan(IReadOnlyList<DedupeGroup> Groups, IReadOnlyList
     public static string BasisOf(IEnumerable<LibraryFolder> folders, AppSettings settings)
     {
         var lines = folders.Select(f => $"{BookClasses.Code(f.Class)}|{LibraryFolder.Normalize(f.Path).ToUpperInvariant()}").Order(StringComparer.Ordinal);
-        string Words(string text) => string.Join(",", NameTags.Split(text));
-        string tags = settings.UseNameTags ? $"{Words(settings.TagsUncensored)}|{Words(settings.TagsTranslated)}|{Words(settings.TagsIgnore)}" : "-";   // loc:none
-        return string.Join("\n", lines) + $"\n#{tags}#{settings.MinSharedPercent}";
+        return string.Join("\n", lines) + $"\n#{PlanBasis.Tags(settings)}#{settings.MinSharedPercent}";
     }
 
     /// <summary>설정의 라이브러리 폴더로 만든 계획의 바탕</summary>

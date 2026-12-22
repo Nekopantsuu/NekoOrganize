@@ -19,14 +19,10 @@ public partial class PipelineRunner
     /// </remarks>
     public Task<ApplyResult> ApplyLanguageAsync(LanguagePlan plan, IReadOnlyList<LanguageItem> chosen, IProgress<JobProgress> progress, CancellationToken ct)
     {
-        if (!plan.IsCurrentFor(settings))
-            throw new PipelineRefusedException(Loc.T("찾은 뒤에 라이브러리 폴더나 설정이 바뀌었다냥 — 지금 목록으로는 정리하지 않는다냥. 다시 찾아 줘냥"));
+        RefuseIfStale(plan.IsCurrentFor(settings));
         var picked = chosen.ToHashSet<object>(ReferenceEqualityComparer.Instance);
         var todo = plan.Items.Where(i => i.Moves && picked.Contains(i)).ToList();
-        var problems = new List<ScanProblem>();
-        var tags = NameTags.From(settings);
-        var artists = ArtistLibrary.Find(ArtistLibrary.ParseRoots(settings.ArtistRoots), ArtistNames.From(settings), problems)
-            .GroupBy(a => a.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var rescan = ArtistRescanner(everyClass: false);
         var cache = LanguageCache.Load(Path.Combine(CacheDirOverride ?? AppSettings.CacheDir, "languages.json"));   // loc:none
         int finished = 0, moved = 0, failed = 0;
         var dirs = new List<string>();
@@ -36,9 +32,7 @@ public partial class PipelineRunner
             {
                 ct.ThrowIfCancellationRequested();
                 // 지금의 작품들 (작가 폴더가 없어졌으면 null → 그 작가의 줄은 전부 실패)
-                var current = artists.TryGetValue(group.Key, out var artist)
-                    ? LanguageScanner.Scan(artist, tags, problems, null, ct).ToDictionary(b => b.Book.Path, StringComparer.OrdinalIgnoreCase)
-                    : null;
+                var current = rescan(group.Key, ct);
                 var done = new List<(LanguageItem Item, MoveRecord Record)>();
                 try
                 {
@@ -110,7 +104,7 @@ public partial class PipelineRunner
             throw new IOException(Loc.T("NekoManga 결과가 생긴 작품이라 옮기지 않는다냥"));
         var target = item.Target!;
         // 그 자리에 이미 있는 것은 덮지도 섞지도 않음 — 이번 실행이 이 작품의 안쪽 작품을 먼저 옮겨 생긴 폴더만 봐줌
-        bool ours = done.Any(d => IsInside(d.Record.To, target) && IsInside(d.Record.From, item.Book.Path));
+        bool ours = done.Any(d => FolderPaths.IsUnder(d.Record.To, target) && FolderPaths.IsUnder(d.Record.From, item.Book.Path));
         if (File.Exists(target) || (Directory.Exists(target) && !(ours && !Directory.EnumerateFiles(target).Any())))
             throw new IOException(Loc.T("가는 자리에 같은 이름이 이미 있다냥 — 덮지 않는다냥"));
         return HoldFolder.MoveTo(item.Book, null, target, NowOverride?.Invoke() ?? DateTime.Now);

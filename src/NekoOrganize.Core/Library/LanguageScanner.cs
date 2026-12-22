@@ -1,4 +1,5 @@
 using IoPath = System.IO.Path;
+using static NekoOrganize.Core.Library.FolderPaths;
 
 namespace NekoOrganize.Core.Library;
 
@@ -74,12 +75,5 @@ public static class LanguageScanner
         }
         items.Sort((a, b) => string.Compare(a.Book.Path, b.Book.Path, StringComparison.OrdinalIgnoreCase));
         return items;
-    }
-
-    /// <summary>path가 folder 안(아래)에 있는지</summary>
-    private static bool IsUnder(string path, string folder)
-    {
-        var parent = IoPath.TrimEndingDirectorySeparator(IoPath.GetFullPath(folder)) + IoPath.DirectorySeparatorChar;
-        return IoPath.GetFullPath(path).StartsWith(parent, StringComparison.OrdinalIgnoreCase);
     }
 }

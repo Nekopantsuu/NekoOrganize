@@ -7,6 +7,7 @@ namespace NekoOrganize.App;
 /// <summary>앱 시작점 (설정·테마 적용, 창 띄우기, 미처리 예외 기록)</summary>
 public partial class App : Application
 {
+    /// <summary>앱 전체가 같이 보는 살아 있는 설정 (작업은 이것의 사본으로 돎)</summary>
     public static AppSettings Settings { get; private set; } = null!;
 
     /// <summary>--demo-settings: 설정 창만 띄움 (UI 확인용)</summary>
@@ -17,6 +18,7 @@ public partial class App : Application
 
     // 처리 안 된 예외: 기록하고 알린 뒤 창은 살림 (긴 작업이 단추 하나의 오류로 죽지 않게)
     // 연달아 터지면 붙잡지 않고 끝냄
+    /// <summary>처리 안 된 예외와 작업 중 오류(LogCrash)를 적는 파일</summary>
     internal static string CrashLogPath => Path.Combine(AppSettings.DataDir, "crash.log");
     private static readonly object CrashLock = new();
     private bool _crashDialogOpen;

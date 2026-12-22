@@ -9,6 +9,7 @@ namespace NekoOrganize.App;
 /// <remarks>적용 흐름: 재시작 감시자 → silent 적용 (NekoManga에서 검증된 패턴)</remarks>
 public class UpdateService
 {
+    /// <summary>릴리스를 받는 GitHub 저장소</summary>
     public const string RepoUrl = "https://github.com/Nekopantsuu/NekoOrganize";
     private const string ExeName = "NekoOrganize";
     private const string StubName = "NekoOrganize.exe";
@@ -18,6 +19,7 @@ public class UpdateService
     /// <summary>설치형(Setup.exe)으로 깔렸는지 (업데이트는 설치형만 가능)</summary>
     public bool IsInstalled => _manager.IsInstalled;
 
+    /// <summary>지금 앱의 버전 (세 자리)</summary>
     public string CurrentVersion =>
         typeof(UpdateService).Assembly.GetName().Version?.ToString(3) ?? "?";
 

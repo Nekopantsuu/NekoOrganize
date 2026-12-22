@@ -76,10 +76,7 @@ public sealed record ArtistPlan(IReadOnlyList<ArtistGroup> Groups, IReadOnlyList
     /// <returns>바탕이 같으면 같은 글</returns>
     public static string BasisOf(IEnumerable<string> scanned, AppSettings s)
     {
-        var roots = ArtistLibrary.ParseRoots(ArtistLibrary.FormatRoots(scanned)).Select(r => r.ToUpperInvariant()).Order(StringComparer.Ordinal);
-        static string Words(string text) => string.Join(",", NameTags.Split(text));
-        string tags = s.UseNameTags ? $"{Words(s.TagsUncensored)}|{Words(s.TagsTranslated)}|{Words(s.TagsIgnore)}" : "-";   // loc:none
-        return $"artist\n{string.Join("\n", roots)}\n#{Words(s.ArtistRawNames)}|{Words(s.ArtistTranslatedNames)}|{Words(s.ArtistUncensoredNames)}#{tags}#{s.MinSharedPercent}#{s.CollectTrainingPairs}#{(s.UseLanguageSort ? $"{s.LanguageJapaneseName.Trim()}|{s.LanguageChineseName.Trim()}|{s.LanguageEnglishName.Trim()}" : "-")}";   // loc:none
+        return $"artist\n{PlanBasis.Roots(scanned)}\n#{PlanBasis.ClassNames(s)}#{PlanBasis.Tags(s)}#{s.MinSharedPercent}#{s.CollectTrainingPairs}#{(s.UseLanguageSort ? $"{s.LanguageJapaneseName.Trim()}|{s.LanguageChineseName.Trim()}|{s.LanguageEnglishName.Trim()}" : "-")}";   // loc:none
     }
 
     /// <summary>이 계획이 지금 설정과 같은 바탕에서 나왔는지 (아니면 옛 설정으로 정한 계획 → 정리하면 안 됨)</summary>

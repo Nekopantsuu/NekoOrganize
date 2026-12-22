@@ -1,4 +1,5 @@
 // 작가 폴더 방식의 찾기: 모음 폴더의 작가 폴더마다 훑고 지문을 뽑아 완료·중복·학습·기다림의 계획을 만듦 (아무것도 옮기지 않음)
+// + 작가 폴더를 준비하고(PrepareArtist) 정리 직전에 다시 훑는(ArtistRescanner) 도우미 — 언어로 나누기·시리즈 합치기도 같이 씀
 using NekoOrganize.Core.Library;
 
 namespace NekoOrganize.Core.Pipeline;
@@ -55,5 +56,19 @@ public partial class PipelineRunner
             throw new PipelineRefusedException(Loc.T("작가 폴더를 찾지 못했다냥 — 모음 폴더 바로 아래에 미번역·번역·무검열 폴더가 든 작가 폴더가 있어야 한다냥"));
         var folders = artists.SelectMany(a => a.ClassFolders.Append(new LibraryFolder(BookClass.UncensoredTranslated, a.DonePath))).ToList();
         return (ContextFor(folders, progress, ct), artists);
+    }
+
+    /// <summary>정리 직전에 작가 폴더를 다시 훑는 함수를 만듦 (언어로 나누기·시리즈 합치기의 정리가 씀)</summary>
+    /// <param name="everyClass">무검열 판 폴더의 작품도 넣을지</param>
+    /// <returns>작가 폴더 경로 → 지금의 작품들 (경로가 열쇠). 그 작가 폴더를 못 찾으면 null — 그 작가의 줄은 전부 실패로</returns>
+    private Func<string, CancellationToken, Dictionary<string, LanguageBook>?> ArtistRescanner(bool everyClass)
+    {
+        var problems = new List<ScanProblem>();
+        var tags = NameTags.From(settings);
+        var artists = ArtistLibrary.Find(ArtistLibrary.ParseRoots(settings.ArtistRoots), ArtistNames.From(settings), problems)
+            .GroupBy(a => a.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        return (artistPath, ct) => artists.TryGetValue(artistPath, out var artist)
+            ? LanguageScanner.Scan(artist, tags, problems, null, ct, everyClass).ToDictionary(b => b.Book.Path, StringComparer.OrdinalIgnoreCase)
+            : null;
     }
 }

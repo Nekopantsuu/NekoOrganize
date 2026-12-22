@@ -26,8 +26,7 @@ public partial class PipelineRunner
     /// </remarks>
     public Task<ApplyResult> ApplyArtistAsync(ArtistPlan plan, IReadOnlyList<ArtistPlanItem> chosen, IProgress<JobProgress> progress, CancellationToken ct)
     {
-        if (!plan.IsCurrentFor(settings))
-            throw new PipelineRefusedException(Loc.T("찾은 뒤에 라이브러리 폴더나 설정이 바뀌었다냥 — 지금 목록으로는 정리하지 않는다냥. 다시 찾아 줘냥"));
+        RefuseIfStale(plan.IsCurrentFor(settings));
         var picked = chosen.ToHashSet<object>(ReferenceEqualityComparer.Instance);
         var work = plan.Groups.Select(g => (Group: g, Todo: g.Items.Where(i => i.Moves && picked.Contains(i)).ToList())).Where(w => w.Todo.Count > 0).ToList();
         int total = work.Sum(w => w.Todo.Count), finished = 0, moved = 0, failed = 0;
@@ -74,13 +73,7 @@ public partial class PipelineRunner
     {
         var lines = new List<ArtistLine>();
         var go = new List<ArtistPlanItem>();
-        // 이 계획의 앞선 정리에서 이미 완료로 간 남길 판 (제자리에 없고 완료의 그 자리에 같은 쪽이 있음) → 완료의 것으로 봄
-        var settled = new Dictionary<ArtistPlanItem, Book>(ReferenceEqualityComparer.Instance);
-        foreach (var kept in todo.Select(i => KeeperOf(group, i)).OfType<ArtistPlanItem>().Distinct().Where(k => k.Action == ArtistAction.ToDone && !todo.Contains(k)))
-        {
-            var there = kept.Item.Book with { Path = ArtistTargets.DoneTarget(kept.Item), Root = Path.Combine(group.Artist, ArtistNames.DoneFolder) };
-            if (!Directory.Exists(kept.Item.Book.Path) && HoldFolder.Unchanged(there)) settled[kept] = there;
-        }
+        var settled = SettledKeepers(group, todo);
         Book NowOf(ArtistPlanItem i) => settled.TryGetValue(i, out var there) ? there : i.Item.Book;
         foreach (var item in todo)
         {
@@ -93,19 +86,10 @@ public partial class PipelineRunner
         }
         if (go.Count == 0) return InOrder(lines, todo);
         var keepers = go.Select(i => KeeperOf(group, i)).OfType<ArtistPlanItem>().Distinct().ToList();
-        // 찾았을 때 그대로인지 (옮길 판·근거가 된 남는 판)
-        if (go.Concat(keepers).Any(i => !HoldFolder.Unchanged(NowOf(i))))
-            return InOrder([.. lines, .. go.Select(i => new ArtistLine(i, Error: Loc.T("찾은 뒤에 작품이 바뀌었다냥 — 다시 찾아 줘냥")))], todo);
-        // 찾은 뒤에 NekoManga가 번역을 시작한 작품(안에 결과 폴더가 생김)은 옮기지 않음
-        var known = group.Items.Select(i => i.Item.Book.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (go.Any(i => i.Item.Kind != ShelfKind.Result && NewResultInside(i.Item.Book.Path, known)))
-            return InOrder([.. lines, .. go.Select(i => new ArtistLine(i, Error: Loc.T("찾은 뒤에 NekoManga 결과가 생겼다냥 — 다시 찾아 줘냥")))], todo);
-        // 떠날 판과 근거 판이 경로만 다른 같은 폴더면 아무것도 안 옮김 (정션·별칭으로 두 번 잡힌 것)
-        if (go.Any(i => i.Keeper != null && FolderIdentity.Same(i.Item.Book.Path, i.Keeper.Path)))
-            return InOrder([.. lines, .. go.Select(i => new ArtistLine(i, Error: Loc.T("남길 작품과 같은 폴더다냥 (경로만 다르다냥) — 옮기지 않는다냥")))], todo);
+        if (PreMoveProblem(group, go, keepers, NowOf) is { } problem)
+            return InOrder([.. lines, .. go.Select(i => new ArtistLine(i, Error: problem))], todo);
 
         var artist = group.Artist;
-        var doneFolder = Path.Combine(artist, ArtistNames.DoneFolder);
         var specials = new[] { ArtistNames.DoneFolder, ArtistNames.DuplicateFolder, ArtistNames.TrainingFolder }.Select(n => Path.Combine(artist, n)).ToList();
         var keepInPlace = group.Items.Select(i => i.Item.Book.Root).Concat(specials).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var now = NowOverride?.Invoke() ?? DateTime.Now;
@@ -173,7 +157,60 @@ public partial class PipelineRunner
             throw;
         }
 
-        // 기록은 모아 두었다가 한 번에 씀 (못 쓰면 그 줄에 경고 — 옮긴 것은 둠)
+        lines = RecordGroup(group, done, workDir, now, records, dirs, lines);
+        return InOrder(lines, todo);
+    }
+
+    /// <summary>이 계획의 앞선 정리에서 이미 완료로 간 남길 판 (제자리에 없고 완료의 그 자리에 같은 쪽이 있음) → 완료의 것으로 봄</summary>
+    /// <param name="group">계획의 묶음</param>
+    /// <param name="todo">이번에 고른 줄</param>
+    /// <returns>남길 판의 줄 → 완료에 있는 그 판</returns>
+    private static Dictionary<ArtistPlanItem, Book> SettledKeepers(ArtistGroup group, List<ArtistPlanItem> todo)
+    {
+        var settled = new Dictionary<ArtistPlanItem, Book>(ReferenceEqualityComparer.Instance);
+        foreach (var kept in todo.Select(i => KeeperOf(group, i)).OfType<ArtistPlanItem>().Distinct().Where(k => k.Action == ArtistAction.ToDone && !todo.Contains(k)))
+        {
+            var there = kept.Item.Book with { Path = ArtistTargets.DoneTarget(kept.Item), Root = Path.Combine(group.Artist, ArtistNames.DoneFolder) };
+            if (!Directory.Exists(kept.Item.Book.Path) && HoldFolder.Unchanged(there)) settled[kept] = there;
+        }
+        return settled;
+    }
+
+    /// <summary>옮기기 전에 묶음 전체를 멈추게 하는 까닭 (하나라도 걸리면 아무것도 안 옮김)</summary>
+    /// <param name="group">계획의 묶음</param>
+    /// <param name="go">옮길 줄</param>
+    /// <param name="keepers">그 줄들의 근거가 된 남는 판</param>
+    /// <param name="nowOf">판이 지금 있는 자리 (앞선 정리에서 완료로 갔으면 완료의 것)</param>
+    /// <returns>까닭 글 (없으면 null)</returns>
+    private static string? PreMoveProblem(ArtistGroup group, List<ArtistPlanItem> go, List<ArtistPlanItem> keepers, Func<ArtistPlanItem, Book> nowOf)
+    {
+        // 찾았을 때 그대로인지 (옮길 판·근거가 된 남는 판)
+        if (go.Concat(keepers).Any(i => !HoldFolder.Unchanged(nowOf(i))))
+            return Loc.T("찾은 뒤에 작품이 바뀌었다냥 — 다시 찾아 줘냥");
+        // 찾은 뒤에 NekoManga가 번역을 시작한 작품(안에 결과 폴더가 생김)은 옮기지 않음
+        var known = group.Items.Select(i => i.Item.Book.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (go.Any(i => i.Item.Kind != ShelfKind.Result && NewResultInside(i.Item.Book.Path, known)))
+            return Loc.T("찾은 뒤에 NekoManga 결과가 생겼다냥 — 다시 찾아 줘냥");
+        // 떠날 판과 근거 판이 경로만 다른 같은 폴더면 아무것도 안 옮김 (정션·별칭으로 두 번 잡힌 것)
+        if (go.Any(i => i.Keeper != null && FolderIdentity.Same(i.Item.Book.Path, i.Keeper.Path)))
+            return Loc.T("남길 작품과 같은 폴더다냥 (경로만 다르다냥) — 옮기지 않는다냥");
+        return null;
+    }
+
+    /// <summary>옮긴 묶음의 기록을 모으고 줄마다 결과를 더함 (기록은 모아 두었다가 한 번에 씀 — 못 쓰면 그 줄에 경고, 옮긴 것은 둠)</summary>
+    /// <param name="group">계획의 묶음</param>
+    /// <param name="done">옮긴 줄과 그 기록 (옮긴 차례)</param>
+    /// <param name="workDir">학습 작품 폴더 (학습으로 간 줄이 없으면 빈 글)</param>
+    /// <param name="now">옮긴 시각</param>
+    /// <param name="records">완료·moved 기록을 모으는 곳</param>
+    /// <param name="dirs">쓴 완료·중복·학습 폴더를 여기에 더함</param>
+    /// <param name="lines">지금까지의 줄 결과</param>
+    /// <returns>옮긴 줄의 결과까지 더한 줄 결과 (짝 기록을 못 쓰면 학습 줄에 경고)</returns>
+    private static List<ArtistLine> RecordGroup(ArtistGroup group, List<(ArtistPlanItem Item, MoveRecord Record)> done, string workDir, DateTime now,
+        ArtistRecords records, List<string> dirs, List<ArtistLine> lines)
+    {
+        var artist = group.Artist;
+        var doneFolder = Path.Combine(artist, ArtistNames.DoneFolder);
         foreach (var (item, record) in done)
         {
             var folder = Path.Combine(artist, item.Action switch
@@ -201,7 +238,7 @@ public partial class PipelineRunner
                 lines = [.. lines.Select(l => l.Item.Action == ArtistAction.ToTraining && l.Error == null ? l with { Warning = l.Warning ?? note } : l)];
             }
         }
-        return InOrder(lines, todo);
+        return lines;
     }
 
     /// <summary>작가 폴더 방식에서 옮기는 차례</summary>
@@ -210,7 +247,7 @@ public partial class PipelineRunner
     {
         var list = moves.ToList();
         return [.. list.OrderBy(i => i.Item.Kind == ShelfKind.Done && i.Leaves ? 0 : 1)
-                       .ThenByDescending(i => list.Count(o => !ReferenceEquals(o, i) && IsInside(i.Item.Book.Path, o.Item.Book.Path)))
+                       .ThenByDescending(i => list.Count(o => !ReferenceEquals(o, i) && FolderPaths.IsUnder(i.Item.Book.Path, o.Item.Book.Path)))
                        .ThenBy(i => i.Action == ArtistAction.ToDone ? 0 : 1)];
     }
 
@@ -319,11 +356,4 @@ public partial class PipelineRunner
     /// <summary>결과 줄을 고른 줄의 차례로</summary>
     private static List<ArtistLine> InOrder(List<ArtistLine> lines, List<ArtistPlanItem> todo) =>
         [.. todo.Select(t => lines.First(l => ReferenceEquals(l.Item, t)))];
-
-    /// <summary>path가 folder 안(아래)에 있는지</summary>
-    private static bool IsInside(string path, string folder)
-    {
-        var parent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
-        return Path.GetFullPath(path).StartsWith(parent, StringComparison.OrdinalIgnoreCase);
-    }
 }

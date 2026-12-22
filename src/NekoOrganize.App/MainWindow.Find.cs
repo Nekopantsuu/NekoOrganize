@@ -51,49 +51,11 @@ public partial class MainWindow
             TxtStatus.Text = Loc.T("먼저 분류 카드에 만화 폴더를 넣어 줘냥 (・ω・`)");
             return;
         }
-        var job = BeginJob();
-        var token = _cts!.Token;
-        TxtStatus.Text = Loc.T("찾는 중이다냥… (ฅ'ω'ฅ)");
-        using var runner = new PipelineRunner(s);
-        var progress = new Progress<JobProgress>(p =>
-        {
-            if (!ReferenceEquals(_job, job)) return;   // 끝난 작업의 늦은 보고는 버림 (요약을 덮지 않게)
-            Bar.Value = p.Percent;
-            TxtStatus.Text = p.Stage;
-        });
-        try
-        {
-            if (artistMode)
-            {
-                var artistPlan = await Task.Run(() => runner.RunArtistAsync(progress, token));
-                _job = null;
-                ShowArtistPlan(artistPlan, runner.Problems);
-            }
-            else
-            {
-                var plan = await Task.Run(() => runner.RunAsync(progress, token));
-                _job = null;
-                ShowPlan(plan, runner.Problems);
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            _job = null;
-            TxtStatus.Text = Loc.T("멈췄다냥 — 뽑아 둔 그림 지문은 남아 있어 다음엔 더 빨리 끝난다냥");
-        }
-        catch (PipelineRefusedException ex)
-        {
-            // 시작할 수 없음 (폴더가 없음 등): 까닭을 그대로 보임
-            _job = null;
-            TxtStatus.Text = ex.Message;
-        }
-        catch (Exception ex)
-        {
-            _job = null;
-            App.LogCrash("찾기", ex);   // loc:none
-            TxtStatus.Text = Loc.F($"오류: {ex.Message}");
-        }
-        finally { EndJob(); }
+        var stopped = Loc.T("멈췄다냥 — 뽑아 둔 그림 지문은 남아 있어 다음엔 더 빨리 끝난다냥");
+        if (artistMode)
+            await RunFindAsync(s, (runner, progress, token) => runner.RunArtistAsync(progress, token), (plan, runner) => ShowArtistPlan(plan, runner.Problems), stopped, "찾기");   // loc:none
+        else
+            await RunFindAsync(s, (runner, progress, token) => runner.RunAsync(progress, token), (plan, runner) => ShowPlan(plan, runner.Problems), stopped, "찾기");   // loc:none
     }
 
     /// <summary>찾기의 결과를 목록에 채우고 요약을 보임</summary>

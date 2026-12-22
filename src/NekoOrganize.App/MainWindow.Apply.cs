@@ -73,65 +73,27 @@ public partial class MainWindow
         if (answer != MessageBoxResult.Yes) { TxtStatus.Text = Loc.T("그대로 두었다냥"); return; }
 
         var plan = _plan!;
-        var byPath = todo.ToDictionary(r => r.Path, StringComparer.OrdinalIgnoreCase);
-        var job = BeginJob();
-        var token = _cts!.Token;
-        int moved = 0;
-        using var runner = new PipelineRunner(App.Settings.ShallowClone());
-        var progress = new Progress<JobProgress>(p =>
-        {
-            // 줄의 결과는 늦게 와도 적음 (끝난 뒤에 도착한 보고도 그 줄의 사실임)
-            if (p.Item != null && byPath.TryGetValue(p.Item, out var row))
+        await RunApplyAsync(todo, r => r.Path, (runner, progress, token) => runner.ApplyAsync(plan, [.. todo.Select(r => r.Item)], progress, token),
+            (done, total) => Loc.F($"보관 폴더로 옮기는 중이다냥… {done}/{total}편"),
+            async result =>
             {
-                row.SetResult(p.Error, p.Warning, p.MovedTo);
-                if (p.Error == null) moved++;
-            }
-            if (!ReferenceEquals(_job, job)) return;
-            Bar.Value = p.Percent;
-            TxtStatus.Text = Loc.F($"보관 폴더로 옮기는 중이다냥… {moved}/{todo.Count}편");
-        });
-        try
-        {
-            var result = await Task.Run(() => runner.ApplyAsync(plan, [.. todo.Select(r => r.Item)], progress, token));
-            await FlushProgressAsync();
-            _job = null;
-            _lastRunDirs = [.. result.RunDirs];
-            if (deleteNow && result.Moved > 0)
-            {
+                _lastRunDirs = [.. result.RunDirs];
+                // 바로 지우기를 껐거나 옮긴 것이 없으면 보관 폴더에 둔 채 끝
+                if (!deleteNow || result.Moved == 0)
+                    return result.Failed == 0
+                        ? Loc.F($"{result.Moved}편을 보관 폴더로 옮겼다냥 ♪ [📂 보관 폴더]에서 확인하고 직접 비우면 된다냥")
+                        : Loc.F($"{result.Moved}편을 옮기고 {result.Failed}편은 옮기지 못했다냥 — 목록의 까닭을 봐 줘냥");
                 // 옮기기까지 끝난 것(남길 작품이 그대로인지 본 것)만 지움
                 TxtStatus.Text = Loc.T("치운 작품을 지우는 중이다냥…");
                 var (_, undeleted) = await Task.Run(() => HoldFolder.DeleteRuns(result.RunDirs, CancellationToken.None));
                 if (undeleted.Count == 0) _lastRunDirs = [];
-                TxtStatus.Text = undeleted.Count > 0
+                return undeleted.Count > 0
                     ? Loc.F($"{result.Moved}편을 치웠지만 일부는 지우지 못해 보관 폴더에 남았다냥 — {undeleted[0]}")
                     : result.Failed == 0
                         ? Loc.F($"{result.Moved}편을 영구 삭제했다냥")
                         : Loc.F($"{result.Moved}편을 영구 삭제하고 {result.Failed}편은 옮기지 못했다냥 — 목록의 까닭을 봐 줘냥");
-            }
-            else TxtStatus.Text = result.Failed == 0
-                ? Loc.F($"{result.Moved}편을 보관 폴더로 옮겼다냥 ♪ [📂 보관 폴더]에서 확인하고 직접 비우면 된다냥")
-                : Loc.F($"{result.Moved}편을 옮기고 {result.Failed}편은 옮기지 못했다냥 — 목록의 까닭을 봐 줘냥");
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            await FlushProgressAsync();
-            _job = null;
-            TxtStatus.Text = Loc.F($"멈췄다냥 — {moved}편은 이미 보관 폴더로 옮겼다냥");
-        }
-        catch (PipelineRefusedException ex)
-        {
-            // 러너가 거절함 (찾은 뒤 설정이 바뀐 옛 목록): 까닭을 그대로 보임
-            _job = null;
-            TxtStatus.Text = ex.Message;
-        }
-        catch (Exception ex)
-        {
-            await FlushProgressAsync();
-            _job = null;
-            App.LogCrash("정리", ex);   // loc:none
-            TxtStatus.Text = Loc.F($"오류: {ex.Message}");
-        }
-        finally { EndJob(); }
+            },
+            done => Loc.F($"멈췄다냥 — {done}편은 이미 보관 폴더로 옮겼다냥"), "정리");   // loc:none
     }
 
 
@@ -148,54 +110,16 @@ public partial class MainWindow
             Loc.T("중복 정리"), MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes) { TxtStatus.Text = Loc.T("그대로 두었다냥"); return; }
 
-        var byPath = todo.ToDictionary(r => r.Path, StringComparer.OrdinalIgnoreCase);
-        var job = BeginJob();
-        var token = _cts!.Token;
-        int moved = 0;
-        var counted = new HashSet<PlanRow>();
-        using var runner = new PipelineRunner(App.Settings.ShallowClone());
-        var progress = new Progress<JobProgress>(p =>
-        {
-            // 줄의 결과는 늦게 와도 적음 (끝난 뒤에 도착한 보고도 그 줄의 사실임). 기록을 못 쓴 줄은 경고가 한 번 더 옴 → 옮긴 수는 줄마다 한 번만
-            if (p.Item != null && byPath.TryGetValue(p.Item, out var row))
+        await RunApplyAsync(todo, r => r.Path, (runner, progress, token) => runner.ApplyArtistAsync(plan, [.. todo.Select(r => r.Artist!)], progress, token),
+            (done, total) => Loc.F($"옮기는 중이다냥… {done}/{total}편"),
+            result =>
             {
-                row.SetResult(p.Error, p.Warning, p.MovedTo);
-                if (p.Error == null && counted.Add(row)) moved++;
-            }
-            if (!ReferenceEquals(_job, job)) return;
-            Bar.Value = p.Percent;
-            TxtStatus.Text = Loc.F($"옮기는 중이다냥… {moved}/{todo.Count}편");
-        });
-        try
-        {
-            var result = await Task.Run(() => runner.ApplyArtistAsync(plan, [.. todo.Select(r => r.Artist!)], progress, token));
-            await FlushProgressAsync();
-            _job = null;
-            _lastRunDirs = [.. result.RunDirs];
-            TxtStatus.Text = result.Failed == 0
-                ? Loc.F($"{result.Moved}편을 옮겼다냥 ♪ [📂 보관 폴더]에서 작가 폴더의 {ArtistNames.DoneFolder}·{ArtistNames.DuplicateFolder}·{ArtistNames.TrainingFolder} 폴더를 열 수 있다냥")
-                : Loc.F($"{result.Moved}편을 옮기고 {result.Failed}편은 옮기지 못했다냥 — 목록의 까닭을 봐 줘냥");
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            await FlushProgressAsync();
-            _job = null;
-            TxtStatus.Text = Loc.F($"멈췄다냥 — {moved}편은 이미 옮겼다냥");
-        }
-        catch (PipelineRefusedException ex)
-        {
-            // 러너가 거절함 (찾은 뒤 설정이 바뀐 옛 목록): 까닭을 그대로 보임
-            _job = null;
-            TxtStatus.Text = ex.Message;
-        }
-        catch (Exception ex)
-        {
-            await FlushProgressAsync();
-            _job = null;
-            App.LogCrash("정리", ex);   // loc:none
-            TxtStatus.Text = Loc.F($"오류: {ex.Message}");
-        }
-        finally { EndJob(); }
+                _lastRunDirs = [.. result.RunDirs];
+                return Task.FromResult(result.Failed == 0
+                    ? Loc.F($"{result.Moved}편을 옮겼다냥 ♪ [📂 보관 폴더]에서 작가 폴더의 {ArtistNames.DoneFolder}·{ArtistNames.DuplicateFolder}·{ArtistNames.TrainingFolder} 폴더를 열 수 있다냥")
+                    : Loc.F($"{result.Moved}편을 옮기고 {result.Failed}편은 옮기지 못했다냥 — 목록의 까닭을 봐 줘냥"));
+            },
+            done => Loc.F($"멈췄다냥 — {done}편은 이미 옮겼다냥"), "정리");   // loc:none
     }
 
     /// <summary>[보관 폴더] 단추: 치운 작품을 옮겨 둔 폴더를 엶 (여러 개면 고르는 메뉴)</summary>

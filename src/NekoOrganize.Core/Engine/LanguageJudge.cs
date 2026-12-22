@@ -45,6 +45,7 @@ public static class LanguageJudge
     internal const double KanaShare = 0.05;
     /// <summary>이만큼 읽혔고 으뜸 언어가 ClearShare 이상이면 남은 쪽은 안 읽음</summary>
     internal const int EnoughLetters = 150;
+    /// <summary>남은 쪽을 안 읽어도 될 만큼 한 언어가 차지하는 몫</summary>
     internal const double ClearShare = 0.9;
     /// <summary>한글이 이만큼이면 한국어 글 (번역본의 말풍선에도 가나·로마자가 읽힘 — 원본에는 한글이 없음)</summary>
     internal const double HangulShare = 0.2;

@@ -40,13 +40,19 @@ public partial class PipelineRunner(AppSettings settings) : IDisposable
     /// <summary>한 번의 찾기가 같이 쓰는 상태 (Prepare가 채움)</summary>
     private sealed class RunContext
     {
+        /// <summary>훑을 폴더들 (지문 캐시를 가지치기할 범위)</summary>
         public required IReadOnlyList<LibraryFolder> Folders;
+        /// <summary>이름 낱말 규칙</summary>
         public required NameTags Tags;
+        /// <summary>쪽 지문 캐시</summary>
         public required FingerprintCache Cache;
+        /// <summary>진행 보고</summary>
         public required IProgress<JobProgress> Progress;
+        /// <summary>사용자 취소</summary>
         public CancellationToken Ct;
         /// <summary>지금까지 알린 진행률 (여러 스레드가 알려도 줄지 않게)</summary>
         public double Percent;
+        /// <summary>진행 보고를 한 줄로 세우는 자물쇠</summary>
         public readonly object ReportLock = new();
         /// <summary>마지막으로 알린 때 (작품마다 알리면 화면이 밀려서 띄엄띄엄 알림)</summary>
         public readonly System.Diagnostics.Stopwatch SinceReport = System.Diagnostics.Stopwatch.StartNew();
@@ -120,5 +126,13 @@ public partial class PipelineRunner(AppSettings settings) : IDisposable
     {
         _onnx?.Dispose();   // 글 읽는 모델의 세션
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>계획을 만든 뒤 설정이 바뀌었으면 정리를 거절함</summary>
+    /// <param name="current">계획이 지금 설정과 같은 바탕에서 나왔는지</param>
+    private static void RefuseIfStale(bool current)
+    {
+        if (!current)
+            throw new PipelineRefusedException(Loc.T("찾은 뒤에 라이브러리 폴더나 설정이 바뀌었다냥 — 지금 목록으로는 정리하지 않는다냥. 다시 찾아 줘냥"));
     }
 }
