@@ -20,9 +20,10 @@ It decides by **opening the manga and comparing the pictures**, not by name.
 | **Artist folder mode** (experimental) | In each artist folder, gathers the best copy into `완료` (Done) and moves replaced copies to `중복` · `학습` | ⚙ Settings → 📚 Artist folder mode |
 | **Sort by language** (experimental) | Reads the speech bubbles and moves Korean books to `번역`, other languages to `미번역\<language>` | ⚙ Settings → 🌐 Sort by language |
 | **Merge series** (experimental) | Merges a series split into volumes into one folder, and can undo a merge as recorded | ⚙ Settings → 📚 Merge series |
+| **Cover icons** (experimental) | Gives the books in the `완료` folder a folder icon made from their first page, so the cover shows in File Explorer | ⚙ Settings → 🖼 Cover icons |
 | **Empty holding folders** | Deletes the checked holding folders in one go (permanent) | 🗑 button, or ⚙ Settings → 🗑 Removed books |
 
-Every feature goes **find → check the list → clean up**. Finding moves nothing, and only the rows you check are moved.
+Every feature goes **find → check the list → clean up**. Finding changes nothing, and only the rows you check are handled.
 
 ## Install
 
@@ -83,6 +84,21 @@ To merge a series that was downloaded as separate volumes into one folder, turn 
 - If two volumes have the same number, or some volumes have the same pictures, the series is left unchecked as "check needed".
 - A merged series shows up on the next **[📚 Find series]** as a "Keep (can undo)" row. Check it and press **[📚 Undo series]** to put the pages back into their original volume folders under their original names, as recorded. It is not undone if the pages changed after merging, if something with the same name is back where a volume was, or if NekoManga is translating that folder.
 - An undone series is left unchecked as "check needed" on the next search.
+
+### Cover icons (experimental)
+
+To recognize book folders by their cover in File Explorer, turn on **⚙ Settings → 🖼 Cover icons**. It works only while artist folder mode is on, and it is off by default.
+
+- **[🖼 Find covers]** lists the books in each artist's `완료` folder on the **Covers** tab. Select a row to see the current cover and the cover that would be applied.
+- **[🖼 Apply covers]** gives the checked books an icon made from the middle square of the first page. Two hidden files (`.cover.ico` and `desktop.ini`) are written into the book folder; the page pictures are left alone.
+- **[🖼 Remove covers]** removes only covers made by this app from the checked books. Covers that followed a book into the `중복` or `학습` folder can be removed too.
+- Removed files are not deleted but moved to `.nekoorg\covers` inside the artist folder. The app never deletes these copies, so delete them yourself if you do not need them.
+- A book whose cover was removed is left unchecked as "check needed" on the next search.
+- **Remove the cover before you hide a folder that has one.** If you hide it as it is, the folder may no longer show up in this app or in File Explorer.
+- **Covers show only on the PC where they were applied.** According to Microsoft, OneDrive does not upload `desktop.ini`, so even in a synced folder other PCs show a normal folder.
+- If an icon does not change right away, press F5 in File Explorer. When a cover is applied **again** because the first page changed, medium icon and tile views may keep the old picture that Windows remembers. Large icon view shows the new cover.
+- Folders that already have another icon (a `desktop.ini` of their own) and books tied to a NekoManga result are left alone. If you change the icon through [Properties → Customize] in File Explorer after applying a cover, the app can no longer remove it. In that case, delete the hidden files `.cover.ico` and `desktop.ini` in the folder yourself.
+- If you turn artist folder mode off and clean up duplicates in the same folders through the category cards, books with covers are moved to the holding folder with their covers (or deleted, if you chose to delete removed books right away).
 
 ## Good to know
 
